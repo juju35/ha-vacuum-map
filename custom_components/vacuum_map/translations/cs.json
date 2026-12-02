@@ -7,7 +7,7 @@
       }
     },
     "abort": {
-      "no_roborock": "Nejprve nastavte integraci Roborock / Roomba+."
+      "no_integration": "Nejprve nastavte integraci Roborock / Roomba+."
     }
   },
   "options": {

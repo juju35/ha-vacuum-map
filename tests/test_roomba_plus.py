@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 import pytest
@@ -13,7 +14,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.vacuum_map.const import DOMAIN
 from custom_components.vacuum_map.geometry import vectorize
-from custom_components.vacuum_map.roomba_plus import build_grid, calibration
+from custom_components.vacuum_map.roomba_plus import build_grid, calibration, read_source
 
 VACUUM = "vacuum.roomba"
 ROOMS_MAP = "image.roomba_rooms_map"
@@ -56,8 +57,13 @@ def test_calibration_solves_the_three_points() -> None:
     assert calibration([{"vacuum": {"x": i, "y": i}, "map": {"x": i, "y": i}} for i in range(3)]) is None
 
 
+def _grid(attributes: dict[str, Any]):
+    source = read_source(attributes)
+    return build_grid(source) if source is not None else None
+
+
 def test_build_grid_draws_the_outlines_at_50_mm_a_pixel() -> None:
-    grid, names, icons = build_grid({"rooms": ROOMS, "calibration_points": CALIBRATION})
+    grid, names, icons = _grid({"rooms": ROOMS, "calibration_points": CALIBRATION})
     assert names == {1: "Living room", 2: "Kitchen"}
     assert icons == {1: "mdi:sofa", 2: "mdi:fridge"}
     # 6 m × 3 m at 50 mm a pixel, and 4 px around for the walls
@@ -71,14 +77,72 @@ def test_build_grid_draws_the_outlines_at_50_mm_a_pixel() -> None:
 
 
 def test_build_grid_without_calibration_or_rooms() -> None:
-    grid, _, _ = build_grid({"rooms": ROOMS})
+    grid, _, _ = _grid({"rooms": ROOMS})
     # mm as they are, y up: same shape
     assert (grid.width, grid.height) == (128, 68)
-    assert build_grid({"rooms": {}}) is None
-    assert build_grid({"rooms": {"x": {"outline": [[0, 0], [1, 1]]}}}) is None
-    # A broken attribute does not draw a huge map
-    huge = {"Big": {"outline": [[0, 0], [10**7, 0], [10**7, 10**7]]}}
-    assert build_grid({"rooms": huge}) is None
+    assert read_source({"rooms": {}}) is None
+    assert read_source({"rooms": {"x": {"outline": [[0, 0], [1, 1]]}}}) is None
+    assert read_source({}) is None
+    # A broken attribute does not draw a huge map: more than 50 m across
+    huge = {"Big": {"outline": [[0, 0], [60000, 0], [60000, 60000]]}}
+    assert _grid({"rooms": huge}) is None
+
+
+def test_room_numbers_are_the_region_ids() -> None:
+    """Renamed or reordered rooms keep their number: the Roomba+ region id, when every room has a distinct one."""
+    reordered = {
+        "Kitchen": {**ROOMS["Kitchen"], "region_id": "17"},
+        "Lounge": {**ROOMS["Living room"], "name": "Lounge", "region_id": 4},
+    }
+    _, names, icons = _grid({"rooms": reordered, "calibration_points": CALIBRATION})
+    assert names == {17: "Kitchen", 4: "Lounge"}
+    assert icons == {17: "mdi:fridge", 4: "mdi:sofa"}
+    # A missing, repeated or unusable region id: numbered by rank instead
+    for bad in (None, "1", "x", 0, 10**6, True):
+        rooms = {"A": {**ROOMS["Living room"], "region_id": "1"}, "B": {**ROOMS["Kitchen"], "region_id": bad}}
+        _, names, _ = _grid({"rooms": rooms})
+        assert names == {1: "Living room", 2: "Kitchen"}, bad
+
+
+def test_overlapping_and_crossed_outlines() -> None:
+    # Overlapping rooms: the later one wins where they overlap; both are drawn
+    overlap = {
+        "A": {"name": "A", "region_id": 1, "outline": [[0, 0], [2000, 0], [2000, 2000], [0, 2000]]},
+        "B": {"name": "B", "region_id": 2, "outline": [[1000, 0], [3000, 0], [3000, 2000], [1000, 2000]]},
+    }
+    geometry = vectorize(_grid({"rooms": overlap})[0])
+    assert geometry.areas == {1: 2.0, 2: 4.0}
+    # A crossed outline (bow tie) is filled even-odd: its two triangles, no error
+    bowtie = {"X": {"name": "X", "outline": [[0, 0], [2000, 2000], [2000, 0], [0, 2000]]}}
+    grid, _, _ = _grid({"rooms": bowtie})
+    assert 0 < vectorize(grid).areas[1] < 4.0
+    # A concave room (L-shaped)
+    ell = {"L": {"name": "L", "outline": [[0, 0], [3000, 0], [3000, 1000], [1000, 1000], [1000, 3000], [0, 3000]]}}
+    assert vectorize(_grid({"rooms": ell})[0]).areas[1] == 5.0
+
+
+def test_limits_on_hostile_attributes() -> None:
+    """At most 5,000 points in all and 100 rooms: a huge attribute is cut, quickly."""
+    import time
+
+    zigzag = [[i * 9, (i % 2) * 49000] for i in range(5000)]
+    rooms = {f"R{i}": {"name": f"R{i}", "outline": zigzag} for i in range(150)}
+    source = read_source({"rooms": rooms})
+    assert sum(len(room[3]) for room in source.rooms) <= 5000
+    assert len(source.rooms) <= 100
+    started = time.monotonic()
+    _grid({"rooms": rooms})
+    assert time.monotonic() - started < 20
+
+
+def test_read_source_copies_the_attributes() -> None:
+    """The source is plain tuples, equal for equal attributes (the cache key), independent of the state's objects."""
+    rooms = copy.deepcopy(ROOMS)
+    first = read_source({"rooms": rooms, "calibration_points": CALIBRATION})
+    assert first == read_source({"rooms": ROOMS, "calibration_points": CALIBRATION})
+    hash(first)
+    rooms["Kitchen"]["outline"].append([5000, 1000])  # changed in place afterwards
+    assert first != read_source({"rooms": rooms, "calibration_points": CALIBRATION})
 
 
 @pytest.fixture
@@ -186,3 +250,114 @@ async def test_diagnostics(hass: HomeAssistant, setup: MockConfigEntry) -> None:
     assert robot["rooms"] == {1: 1, 2: 1}
     assert robot["has_tracker_position"] is True
     assert len(robot["outlines"]) == 2
+
+
+async def test_path_is_followed_without_a_card(hass: HomeAssistant, setup: MockConfigEntry) -> None:
+    """Followed from the setup: a card opened mid-cleaning gets the whole path."""
+    for entity, state, attributes in (
+        (VACUUM, "cleaning", {}),
+        (TRACKER, "not_home", {"map_x_mm": 1000, "map_y_mm": 1000}),
+        (TRACKER, "not_home", {"map_x_mm": 1010, "map_y_mm": 1000}),  # under 50 mm: not kept
+    ):
+        hass.states.async_set(entity, state, attributes)
+        await hass.async_block_till_done()
+    assert hass.data[DOMAIN]["roomba"].path(VACUUM) == [200.0, 200.0, 1000.0, 1000.0]
+
+
+async def test_tracker_enabled_later_is_followed(hass: HomeAssistant, roomba: MockConfigEntry) -> None:
+    registry = er.async_get(hass)
+    registry.async_update_entity(TRACKER, disabled_by=er.RegistryEntryDisabler.USER)
+    entry = MockConfigEntry(domain=DOMAIN, title="Vacuum Map")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    follower = hass.data[DOMAIN]["roomba"]
+    hass.states.async_set(VACUUM, "cleaning")
+    hass.states.async_set(TRACKER, "not_home", {"map_x_mm": 1000, "map_y_mm": 1000})
+    await hass.async_block_till_done()
+    assert follower.path(VACUUM) == []  # the tracker is not followed while disabled
+    registry.async_update_entity(TRACKER, disabled_by=None)
+    await hass.async_block_till_done()
+    hass.states.async_set(TRACKER, "not_home", {"map_x_mm": 2000, "map_y_mm": 1000})
+    await hass.async_block_till_done()
+    assert follower.path(VACUUM)[-2:] == [2000.0, 1000.0]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def _subscribed(hass: HomeAssistant, hass_ws_client) -> tuple[Any, dict[str, Any]]:
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 5, "type": f"{DOMAIN}/subscribe", "entity_id": VACUUM})
+    assert (await client.receive_json())["success"]
+    return client, await _event(client)
+
+
+async def test_name_or_icon_change_sends_the_geometry_again(
+    hass: HomeAssistant, hass_ws_client, setup: MockConfigEntry
+) -> None:
+    client, _ = await _subscribed(hass, hass_ws_client)
+    rooms = copy.deepcopy(ROOMS)
+    rooms["Kitchen"]["icon"] = "mdi:stove"
+    hass.states.async_set(ROOMS_MAP, "2026-12-02T11:00:00", {"rooms": rooms, "calibration_points": CALIBRATION})
+    event = await _event(client)
+    assert [room.get("icon") for room in event["geometry"]["rooms"]] == ["mdi:sofa", "mdi:stove"]
+    rooms["Kitchen"]["name"] = "Cuisine"
+    hass.states.async_set(ROOMS_MAP, "2026-12-02T12:00:00", {"rooms": rooms, "calibration_points": CALIBRATION})
+    event = await _event(client)
+    assert [room["name"] for room in event["geometry"]["rooms"]] == ["Living room", "Cuisine"]
+    # The same rooms again (a new picture): live part only
+    hass.states.async_set(ROOMS_MAP, "2026-12-02T13:00:00", {"rooms": rooms, "calibration_points": CALIBRATION})
+    assert "geometry" not in await _event(client)
+
+
+async def test_room_map_unavailable_then_back(hass: HomeAssistant, hass_ws_client, setup: MockConfigEntry) -> None:
+    client, first = await _subscribed(hass, hass_ws_client)
+    hass.states.async_set(ROOMS_MAP, "unavailable", {})
+    hass.states.async_set(TRACKER, "not_home", {"map_x_mm": 1000, "map_y_mm": 1000})
+    hass.states.async_set(ROOMS_MAP, "2026-12-02T11:00:00", {"rooms": ROOMS, "calibration_points": CALIBRATION})
+    event = await _event(client)
+    # Nothing sent while it was unavailable; back with the same rooms: no geometry again, the robot where it is now
+    assert "geometry" not in event
+    assert event["live"]["robot"] == {"x": 24.0, "y": 44.0}
+    assert first["geometry"]
+
+
+async def test_alignment_pending_keeps_the_last_calibration(
+    hass: HomeAssistant, hass_ws_client, setup: MockConfigEntry
+) -> None:
+    client, first = await _subscribed(hass, hass_ws_client)
+    # Roomba+ drops its calibration while it aligns the map again: same orientation, nothing to send again
+    hass.states.async_set(ROOMS_MAP, "2026-12-02T11:00:00", {"rooms": ROOMS, "alignment_pending": True})
+    event = await _event(client)
+    assert "geometry" not in event
+    assert event["live"]["robot"] == first["live"]["robot"]
+
+
+async def test_unsubscribe_and_roomba_plus_unload(
+    hass: HomeAssistant, hass_ws_client, setup: MockConfigEntry, roomba: MockConfigEntry
+) -> None:
+    from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange
+    from homeassistant.helpers.dispatcher import async_dispatcher_send
+
+    client, _ = await _subscribed(hass, hass_ws_client)
+    await client.send_json({"id": 6, "type": "unsubscribe_events", "subscription": 5})
+    assert (await client.receive_json())["success"]
+    # No more events once unsubscribed
+    hass.states.async_set(TRACKER, "not_home", {"map_x_mm": 1000, "map_y_mm": 1000})
+    await hass.async_block_till_done()
+
+    await client.send_json({"id": 7, "type": f"{DOMAIN}/subscribe", "entity_id": VACUUM})
+    assert (await client.receive_json())["success"]
+    assert (await client.receive_json())["id"] == 7
+    # Roomba+ unloads: the card is told to subscribe again
+    roomba.mock_state(hass, ConfigEntryState.NOT_LOADED)
+    async_dispatcher_send(hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange.UPDATED, roomba)
+    assert (await client.receive_json())["event"] == {"reset": True}
+
+
+async def test_unload_stops_following(hass: HomeAssistant, setup: MockConfigEntry) -> None:
+    follower = hass.data[DOMAIN]["roomba"]
+    assert await hass.config_entries.async_unload(setup.entry_id)
+    hass.states.async_set(VACUUM, "cleaning")
+    hass.states.async_set(TRACKER, "not_home", {"map_x_mm": 3000, "map_y_mm": 1000})
+    await hass.async_block_till_done()
+    assert follower.path(VACUUM) == []

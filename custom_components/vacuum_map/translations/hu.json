@@ -7,7 +7,7 @@
       }
     },
     "abort": {
-      "no_roborock": "Előbb állítsa be a Roborock / Roomba+ integrációt."
+      "no_integration": "Előbb állítsa be a Roborock / Roomba+ integrációt."
     }
   },
   "options": {

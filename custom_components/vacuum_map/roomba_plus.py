@@ -20,22 +20,26 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 
-from .geometry import MM_PER_PIXEL, OUTSIDE, WALL_BAND, Grid
+from .geometry import MM_PER_PIXEL, OUTSIDE, WALL_BAND, Grid, geometry_payload, vectorize
 
 ROOMBA_PLUS = "roomba_plus"
 
 # Empty pixels kept around the rooms: the wall band and a pixel of air
 MARGIN = WALL_BAND + 2
-# Bounds of what is drawn, against a broken attribute: a 100 m × 100 m floor, 100 rooms of 1,000 points
-MAX_SIDE = 2000
+# Bounds of what is drawn, against a broken attribute: a 50 m × 50 m floor, 100 rooms, 5,000 points in all
+MAX_SIDE = 1000
 MAX_ROOMS = 100
-MAX_POINTS = 1000
-# The path keeps a point when the robot moved at least this far (mm), and at most this many points
-PATH_STEP_MM = 30
-MAX_PATH = 20000
+MAX_TOTAL_POINTS = 5000
+# Grid labels are 16-bit: a region id above this is not used as the room's number
+MAX_LABEL = 32767
+# The path keeps a point when the robot moved at least this far (mm), and at most this many points (the last ones)
+PATH_STEP_MM = 50
+MAX_PATH = 5000
 CLEANING = "cleaning"
 DOCKED = "docked"
 IDLE = "idle"
+# Room map entities: fresh installs have `rooms_map`, upgraded ones `rooms_cleaning_map`; `map` has the same attributes
+ROOM_MAP_SUFFIXES = ("_rooms_map", "_rooms_cleaning_map", "_map")
 
 
 @dataclass
@@ -47,29 +51,62 @@ class RoombaRef:
     tracker: str | None
 
 
-def _platform_entities(hass: HomeAssistant, entity_id: str) -> list[er.RegistryEntry]:
+@dataclass(frozen=True)
+class RoomsSource:
+    """What a room map is drawn from, read from its attributes: hashable, so that it keys the geometry cache.
+
+    rooms: (region id or None, name, icon or None, outline in mm) of each room, in the order Roomba+ gives them.
+    """
+
+    rooms: tuple[tuple[int | None, str, str | None, tuple[tuple[float, float], ...]], ...]
+    calibration: tuple[float, ...] | None
+
+
+def _device_entries(hass: HomeAssistant, entity_id: str) -> list[er.RegistryEntry]:
     registry = er.async_get(hass)
     entry = registry.async_get(entity_id)
     if entry is None or entry.platform != ROOMBA_PLUS or entry.device_id is None:
         return []
-    return [e for e in er.async_entries_for_device(registry, entry.device_id) if e.platform == ROOMBA_PLUS]
+    return [
+        e
+        for e in er.async_entries_for_device(registry, entry.device_id)
+        if e.platform == ROOMBA_PLUS and e.disabled_by is None
+    ]
+
+
+def _tracker(entries: list[er.RegistryEntry]) -> str | None:
+    return next((e.entity_id for e in entries if e.domain == "device_tracker"), None)
 
 
 def roomba_for_entity(hass: HomeAssistant, entity_id: str) -> RoombaRef | None:
-    """The room map and tracker of the Roomba+ robot that owns a vacuum entity."""
-    entries = _platform_entities(hass, entity_id)
+    """The room map and tracker of the Roomba+ robot that owns a vacuum entity.
+
+    The room map is the image of the device whose state has rooms, else the one named like a room map (its state may
+    not be there yet: the card waits for it).
+    """
+    entries = _device_entries(hass, entity_id)
     maps = []
     for entry in entries:
-        if entry.domain != "image" or entry.disabled_by is not None:
+        if entry.domain != "image":
             continue
         state = hass.states.get(entry.entity_id)
-        if state is not None and isinstance(state.attributes.get("rooms"), dict):
-            # Fresh installs have `rooms_map`, upgraded ones `rooms_cleaning_map`; `map` carries the same attributes
-            maps.append((0 if "rooms" in entry.entity_id else 1, entry.entity_id))
+        with_rooms = state is not None and isinstance(state.attributes.get("rooms"), dict)
+        suffix = next((i for i, s in enumerate(ROOM_MAP_SUFFIXES) if entry.entity_id.endswith(s)), None)
+        if with_rooms or suffix is not None:
+            rank = suffix if suffix is not None else len(ROOM_MAP_SUFFIXES)
+            maps.append((0 if with_rooms else 1, rank, entry.entity_id))
     if not maps:
         return None
-    trackers = [e.entity_id for e in entries if e.domain == "device_tracker" and e.disabled_by is None]
-    return RoombaRef(entity_id, min(maps)[1], trackers[0] if trackers else None)
+    return RoombaRef(entity_id, min(maps)[2], _tracker(entries))
+
+
+def roomba_vacuums(hass: HomeAssistant) -> dict[str, str | None]:
+    """Every Roomba+ vacuum and its tracker, from the entity registry."""
+    out = {}
+    for entry in list(er.async_get(hass).entities.values()):
+        if entry.platform == ROOMBA_PLUS and entry.domain == "vacuum" and entry.disabled_by is None:
+            out[entry.entity_id] = _tracker(_device_entries(hass, entry.entity_id))
+    return out
 
 
 def _number(value: Any) -> float | None:
@@ -93,7 +130,7 @@ def _xy(point: Any) -> tuple[float, float] | None:
 def calibration(points: Any) -> tuple[float, ...] | None:
     """The affine transform of the first three calibration points, vacuum mm to map picture pixels:
     (a, b, c, d, e, f) with px = a·x + b·y + c and py = d·x + e·y + f."""
-    if not isinstance(points, list) or len(points) < 3:
+    if not isinstance(points, (list, tuple)) or len(points) < 3:
         return None
     pairs = []
     for point in points[:3]:
@@ -121,61 +158,87 @@ def calibration(points: Any) -> tuple[float, ...] | None:
     return (a, b, c, d, e, f)
 
 
-def _rooms(attributes: dict[str, Any]) -> list[tuple[str, str | None, list[tuple[float, float]]]]:
-    """(name, icon, outline in mm) of each room with an outline, in a stable order."""
-    rooms = attributes.get("rooms")
+def _region(room: dict[str, Any]) -> int | None:
+    value = room.get("region_id")
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        number = value
+    elif isinstance(value, str) and value.strip().isdigit():
+        number = int(value.strip())
+    else:
+        return None
+    return number if 0 < number <= MAX_LABEL else None
+
+
+def read_source(attributes: Any) -> RoomsSource | None:
+    """The rooms and calibration of a room map's attributes, copied into plain tuples in the event loop (the state's
+    own objects never reach the executor). None without a room to draw."""
+    rooms = attributes.get("rooms") if hasattr(attributes, "get") else None
     if not isinstance(rooms, dict):
-        return []
+        return None
     out = []
+    budget = MAX_TOTAL_POINTS
     for key, room in list(rooms.items())[:MAX_ROOMS]:
-        if not isinstance(room, dict):
+        if not isinstance(room, dict) or not isinstance(outline := room.get("outline"), (list, tuple)):
             continue
-        outline = room.get("outline")
-        if not isinstance(outline, list):
-            continue
-        points = [p for p in (_xy(v) for v in outline[:MAX_POINTS]) if p is not None]
+        points = tuple(p for p in (_xy(v) for v in list(outline)[:budget]) if p is not None)
+        budget -= len(points)
         if len(points) >= 3:
             icon = room.get("icon")
-            out.append((str(room.get("name") or key), icon if isinstance(icon, str) and icon else None, points))
-    return out
+            name = str(room.get("name") or key)
+            out.append((_region(room), name, icon if isinstance(icon, str) and icon else None, points))
+        if budget <= 0:
+            break
+    if not out:
+        return None
+    return RoomsSource(tuple(out), calibration(attributes.get("calibration_points")))
 
 
-def _fill(labels: list[int], width: int, height: int, ring: list[tuple[float, float]], label: int) -> None:
-    """Label the pixels whose centre is inside a polygon (even-odd), row by row."""
+def _fill(labels: array, width: int, height: int, ring: list[tuple[float, float]], label: int) -> None:
+    """Label the pixels whose centre is inside a polygon (even-odd), from the rows each edge crosses."""
+    rows: dict[int, list[float]] = {}
     count = len(ring)
-    ys = [p[1] for p in ring]
-    first, last = max(0, math.floor(min(ys))), min(height - 1, math.ceil(max(ys)))
-    for row in range(first, last + 1):
-        cy = row + 0.5
-        crossings = []
-        for i in range(count):
-            (x1, y1), (x2, y2) = ring[i], ring[(i + 1) % count]
-            if (y1 <= cy) != (y2 <= cy):
-                crossings.append(x1 + (cy - y1) * (x2 - x1) / (y2 - y1))
+    for i in range(count):
+        (x1, y1), (x2, y2) = ring[i], ring[(i + 1) % count]
+        if y1 == y2:
+            continue
+        low, high = (y1, y2) if y1 < y2 else (y2, y1)
+        # Rows whose centre (row + 0.5) is in [low, high)
+        for row in range(max(0, math.ceil(low - 0.5)), min(height, math.ceil(high - 0.5))):
+            cy = row + 0.5
+            rows.setdefault(row, []).append(x1 + (cy - y1) * (x2 - x1) / (y2 - y1))
+    for row, crossings in rows.items():
         crossings.sort()
         base = row * width
         for start, end in zip(crossings[0::2], crossings[1::2], strict=False):
-            for col in range(max(0, math.ceil(start - 0.5)), min(width - 1, math.floor(end - 0.5)) + 1):
-                labels[base + col] = label
+            first, last = max(0, math.ceil(start - 0.5)), min(width - 1, math.floor(end - 0.5))
+            if first <= last:
+                labels[base + first : base + last + 1] = array("h", [label]) * (last - first + 1)
 
 
-def build_grid(attributes: dict[str, Any]) -> tuple[Grid, dict[int, str], dict[int, str]] | None:
-    """The labelled grid of a Roomba+ room map, and the room names and icons by the number given to each room."""
-    rooms = _rooms(attributes)
-    if not rooms:
-        return None
-    transform = calibration(attributes.get("calibration_points"))
-    if transform is None:
+def _numbers(source: RoomsSource) -> list[int]:
+    """The number of each room: its Roomba+ region id when every room has a distinct one (stable when rooms are renamed
+    or reordered), else its rank."""
+    regions = [room[0] for room in source.rooms]
+    if all(r is not None for r in regions) and len(set(regions)) == len(regions):
+        return [int(r) for r in regions if r is not None]
+    return list(range(1, len(source.rooms) + 1))
+
+
+def build_grid(source: RoomsSource) -> tuple[Grid, dict[int, str], dict[int, str]] | None:
+    """The labelled grid of a Roomba+ room map, and the room names and icons by room number."""
+    if source.calibration is None:
         # No calibration: the millimetres as they are, y up like the robot's frame
         a, b, c, d, e, f = 1.0, 0.0, 0.0, 0.0, -1.0, 0.0
     else:
-        a, b, c, d, e, f = transform
+        a, b, c, d, e, f = source.calibration
     # Picture pixels to grid pixels: the grid keeps 50 mm a pixel whatever the size of Roomba+'s picture
     scale = 1 / (math.sqrt(abs(a * e - b * d)) * MM_PER_PIXEL)
     a, b, c, d, e, f = (v * scale for v in (a, b, c, d, e, f))
     # Rounded so that a corner on a pixel edge stays on it (no extra row or column from float noise)
     projected = [
-        [(round(a * x + b * y + c, 6), round(d * x + e * y + f, 6)) for x, y in outline] for _, _, outline in rooms
+        [(round(a * x + b * y + c, 6), round(d * x + e * y + f, 6)) for x, y in room[3]] for room in source.rooms
     ]
     xs = [p[0] for ring in projected for p in ring]
     ys = [p[1] for ring in projected for p in ring]
@@ -183,16 +246,29 @@ def build_grid(attributes: dict[str, Any]) -> tuple[Grid, dict[int, str], dict[i
     width, height = math.ceil(max(xs)) - left + MARGIN, math.ceil(max(ys)) - top + MARGIN
     if width > MAX_SIDE or height > MAX_SIDE:
         return None
-    labels = [OUTSIDE] * (width * height)
+    labels = array("h", [OUTSIDE]) * (width * height)
     names, icons = {}, {}
-    for number, ((name, icon, _), ring) in enumerate(zip(rooms, projected, strict=True), start=1):
+    for number, room, ring in zip(_numbers(source), source.rooms, projected, strict=True):
         _fill(labels, width, height, [(x - left, y - top) for x, y in ring], number)
-        names[number] = name
-        if icon:
-            icons[number] = icon
-    digest = hashlib.blake2b(array("b", labels).tobytes(), digest_size=8).hexdigest()
-    grid = Grid(width, height, 0, 0, labels, digest, affine=(a, b, c - left, d, e, f - top), vector=True)
+        names[number] = room[1]
+        if room[2]:
+            icons[number] = room[2]
+    digest = hashlib.blake2b(labels.tobytes(), digest_size=8).hexdigest()
+    affine = (a, b, c - left, d, e, f - top)
+    grid = Grid(width, height, 0, 0, labels, digest, affine=affine, vector=True)  # type: ignore[arg-type]
     return grid, names, icons
+
+
+def build_map(source: RoomsSource) -> tuple[Grid, dict[str, Any]] | None:
+    """The grid and the geometry the card draws (executor). The payload id changes with the rooms, their names or
+    icons, so that the card gets the geometry again whenever one of them changes."""
+    if (built := build_grid(source)) is None:
+        return None
+    grid, names, icons = built
+    payload = geometry_payload(vectorize(grid), names, icons)
+    key = f"{grid.digest}{sorted(names.items())}{sorted(icons.items())}".encode()
+    payload["id"] = hashlib.blake2b(key, digest_size=8).hexdigest()
+    return grid, payload
 
 
 def room_at(grid: Grid, x: float, y: float) -> int | None:
@@ -203,9 +279,9 @@ def room_at(grid: Grid, x: float, y: float) -> int | None:
     return None
 
 
-def robot_mm(hass: HomeAssistant, ref: RoombaRef) -> tuple[float, float] | None:
+def robot_mm(hass: HomeAssistant, tracker: str | None) -> tuple[float, float] | None:
     """Where the robot is, in the map's frame (Roomba+ 4.2.20 and later)."""
-    state = hass.states.get(ref.tracker) if ref.tracker else None
+    state = hass.states.get(tracker) if tracker else None
     if state is None:
         return None
     x, y = _number(state.attributes.get("map_x_mm")), _number(state.attributes.get("map_y_mm"))
@@ -213,17 +289,23 @@ def robot_mm(hass: HomeAssistant, ref: RoombaRef) -> tuple[float, float] | None:
 
 
 class RoombaFollower:
-    """The path and the dock of every Roomba+ robot a card follows, kept between two cards.
+    """Every Roomba+ robot, followed from the setup of the integration: its path and dock, and the geometry of its room
+    map, shared by the cards.
 
     Roomba+ gives the robot's position, not its path: the path is the positions it went through since the cleaning
-    started. The dock is where the robot last stood docked.
+    started. The dock is where the robot last stood docked (unknown after a restart until it docks again).
     """
 
     def __init__(self, hass: HomeAssistant) -> None:
         self._hass = hass
         self._paths: dict[str, list[float]] = {}
         self._docks: dict[str, tuple[float, float]] = {}
+        self._watched: dict[str, tuple[str, ...]] = {}
         self._removers: dict[str, Callable[[], None]] = {}
+        self._registry_remover: Callable[[], None] | None = None
+        # Per vacuum: the source last drawn and its result; the last calibration seen
+        self._maps: dict[str, tuple[RoomsSource, tuple[Grid, dict[str, Any]] | None]] = {}
+        self._calibrations: dict[str, tuple[float, ...]] = {}
 
     def path(self, vacuum: str) -> list[float]:
         return self._paths.get(vacuum, [])
@@ -232,31 +314,56 @@ class RoombaFollower:
         return self._docks.get(vacuum)
 
     @callback
-    def follow(self, ref: RoombaRef) -> None:
-        if ref.vacuum in self._removers:
+    def start(self) -> None:
+        """Follow every Roomba+ vacuum now, and again whenever the entity registry changes (a tracker enabled, a robot
+        added or removed)."""
+        self.refresh()
+
+        @callback
+        def _registry_updated(event: Event) -> None:
+            self.refresh()
+
+        self._registry_remover = self._hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _registry_updated)
+
+    @callback
+    def refresh(self) -> None:
+        vacuums = roomba_vacuums(self._hass)
+        for vacuum in [v for v in self._removers if v not in vacuums]:
+            self._removers.pop(vacuum)()
+            self._watched.pop(vacuum, None)
+        for vacuum, tracker in vacuums.items():
+            self.follow(vacuum, tracker)
+
+    @callback
+    def follow(self, vacuum: str, tracker: str | None) -> None:
+        """Listen to the vacuum and its tracker; again with the new entities when the tracker changed."""
+        watched = (vacuum, tracker) if tracker else (vacuum,)
+        if self._watched.get(vacuum) == watched:
             return
-        watched = [ref.vacuum] + ([ref.tracker] if ref.tracker else [])
+        if remove := self._removers.pop(vacuum, None):
+            remove()
 
         @callback
         def _changed(event: Event) -> None:
-            self._note(ref, event)
+            self._note(vacuum, tracker, event)
 
-        self._removers[ref.vacuum] = async_track_state_change_event(self._hass, watched, _changed)
-        self._note(ref, None)
+        self._watched[vacuum] = watched
+        self._removers[vacuum] = async_track_state_change_event(self._hass, list(watched), _changed)
+        self._note(vacuum, tracker, None)
 
     @callback
-    def _note(self, ref: RoombaRef, event: Event | None) -> None:
-        vacuum = self._hass.states.get(ref.vacuum)
-        status = vacuum.state if vacuum is not None else None
-        path = self._paths.setdefault(ref.vacuum, [])
-        if event is not None and event.data.get("entity_id") == ref.vacuum:
+    def _note(self, vacuum: str, tracker: str | None, event: Event | None) -> None:
+        state = self._hass.states.get(vacuum)
+        status = state.state if state is not None else None
+        path = self._paths.setdefault(vacuum, [])
+        if event is not None and event.data.get("entity_id") == vacuum:
             old = event.data.get("old_state")
             if status == CLEANING and old is not None and old.state in (DOCKED, IDLE):
                 path.clear()  # a new cleaning (a pause or a return to the dock keeps the path)
-        if (position := robot_mm(self._hass, ref)) is None:
+        if (position := robot_mm(self._hass, tracker)) is None:
             return
         if status == DOCKED:
-            self._docks[ref.vacuum] = position
+            self._docks[vacuum] = position
         if status != CLEANING:
             return
         if path and math.hypot(path[-2] - position[0], path[-1] - position[1]) < PATH_STEP_MM:
@@ -265,11 +372,29 @@ class RoombaFollower:
         if len(path) > 2 * MAX_PATH:
             del path[: len(path) - 2 * MAX_PATH]
 
+    async def async_map(self, vacuum: str, source: RoomsSource) -> tuple[Grid, dict[str, Any]] | None:
+        """The grid and geometry of a room map, computed once for every card. While Roomba+ has no calibration (its
+        alignment pending), the last one seen keeps the map in the same orientation."""
+        if source.calibration is not None:
+            self._calibrations[vacuum] = source.calibration
+        elif (last := self._calibrations.get(vacuum)) is not None:
+            source = RoomsSource(source.rooms, last)
+        cached = self._maps.get(vacuum)
+        if cached is not None and cached[0] == source:
+            return cached[1]
+        result = await self._hass.async_add_executor_job(build_map, source)
+        self._maps[vacuum] = (source, result)
+        return result
+
     @callback
     def stop(self) -> None:
         for remove in self._removers.values():
             remove()
         self._removers.clear()
+        self._watched.clear()
+        if self._registry_remover is not None:
+            self._registry_remover()
+            self._registry_remover = None
 
 
 def live_payload(hass: HomeAssistant, ref: RoombaRef, grid: Grid, follower: RoombaFollower) -> dict[str, Any]:
@@ -281,7 +406,7 @@ def live_payload(hass: HomeAssistant, ref: RoombaRef, grid: Grid, follower: Room
         x, y = grid.to_image(*mm)
         return {"x": round(x, 1), "y": round(y, 1)}
 
-    robot = point(robot_mm(hass, ref))
+    robot = point(robot_mm(hass, ref.tracker))
     flat: list[float] = []
     mm_path = follower.path(ref.vacuum)
     for i in range(0, len(mm_path) - 1, 2):

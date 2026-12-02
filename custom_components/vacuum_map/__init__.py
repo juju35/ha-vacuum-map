@@ -102,6 +102,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         DATA_LIVE: LivePoller(hass, entry),
         DATA_ROOMBA: RoombaFollower(hass),
     }
+    # Roomba+ robots are followed from now on, whether a card is open or not: their path is complete when one opens
+    hass.data[DOMAIN][DATA_ROOMBA].start()
     if hass.state is CoreState.running and not hass.data.get(CARD_LOADED):
         await _async_load_card(hass)
 

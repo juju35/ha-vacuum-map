@@ -7,7 +7,7 @@
       }
     },
     "abort": {
-      "no_roborock": "Ρυθμίστε πρώτα την ενσωμάτωση Roborock / Roomba+."
+      "no_integration": "Ρυθμίστε πρώτα την ενσωμάτωση Roborock / Roomba+."
     }
   },
   "options": {

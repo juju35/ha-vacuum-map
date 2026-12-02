@@ -7,7 +7,7 @@
       }
     },
     "abort": {
-      "no_roborock": "Najprej nastavite integracijo Roborock / Roomba+."
+      "no_integration": "Najprej nastavite integracijo Roborock / Roomba+."
     }
   },
   "options": {

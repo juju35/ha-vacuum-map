@@ -21,7 +21,7 @@ class VacuumMapConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if not any(self.hass.config_entries.async_entries(domain) for domain in (ROBOROCK, ROOMBA_PLUS)):
-            return self.async_abort(reason="no_roborock")
+            return self.async_abort(reason="no_integration")
         if user_input is not None:
             return self.async_create_entry(title="Vacuum Map", data={})
         return self.async_show_form(step_id="user")

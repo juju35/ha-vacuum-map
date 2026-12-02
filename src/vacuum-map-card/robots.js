@@ -10,7 +10,6 @@ export const VM_ANIM_CSS = `
   .spin { transform-box: fill-box; transform-origin: center; animation: spin .5s linear infinite; }
   .sway { animation: sway 2.4s ease-in-out infinite alternate; }
   .home { animation: home 2.6s cubic-bezier(.3,.7,.4,1) infinite; }
-  .tilt { transform-box: fill-box; transform-origin: 50% 100%; animation: tilt 1.6s ease-in-out infinite alternate; }
   .dust { animation: dust 1.2s ease-in infinite; } .drop { animation: drop 1.1s ease-in infinite; }
   .wet { animation: wet 1.6s ease-in-out infinite alternate; }
   .bub { transform-box: fill-box; transform-origin: center; animation: bub 1.8s ease-out infinite; }
@@ -21,7 +20,6 @@ export const VM_ANIM_CSS = `
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes sway { from { transform: translateX(-6px); } to { transform: translateX(6px); } }
   @keyframes home { 0% { transform: translateX(-70px); opacity: 0; } 15% { opacity: 1; } 60%, 100% { transform: none; opacity: 1; } }
-  @keyframes tilt { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
   @keyframes dust { from { transform: translateY(14px); opacity: 0; } 30% { opacity: .9; } to { transform: translateY(-4px); opacity: 0; } }
   @keyframes drop { from { transform: translateY(-6px); opacity: 0; } 30% { opacity: 1; } to { transform: translateY(10px); opacity: 0; } }
   @keyframes wet { from { opacity: .25; } to { opacity: .6; } }

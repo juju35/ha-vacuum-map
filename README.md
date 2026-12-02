@@ -53,7 +53,7 @@ The header follows the model of the vacuum, or the one chosen with the `model` o
 | <img src="https://raw.githubusercontent.com/juju35/ha-vacuum-map/main/images/roborock.png" alt="" width="16"> [Roborock](https://www.home-assistant.io/integrations/roborock/) (official) | Roborock vacuums with a map in the Roborock app (S, Q, Qrevo, Saros series…) |
 | <img src="https://raw.githubusercontent.com/juju35/ha-vacuum-map/main/images/irobot.png" alt="" width="16"> [Roomba+](https://github.com/johnnyh1975/ha_roomba_plus) (custom, 4.2.20 or newer) | iRobot Roomba and Braava robots with a room map in Roomba+ (j7, j9, i7, s9, Combo…) |
 
-With Roomba+, the rooms come from the outlines of its room map (`image.<robot>_rooms_map`, its `rooms` and `calibration_points` attributes), with the names and icons set in Roomba+, and the robot from its device tracker (`map_x_mm` / `map_y_mm`): the card draws them the same way, walls and 3D view included. Its path is the positions the robot went through since the cleaning started (kept while Home Assistant runs), its dock where it last stood docked; Roomba+ gives no no-go zones, virtual walls or obstacles. Nothing more is read from the robot or the cloud.
+With Roomba+, the rooms come from the outlines of its room map (`image.<robot>_rooms_map`, its `rooms` and `calibration_points` attributes), with the names and icons set in Roomba+, and the robot from its device tracker (`map_x_mm` / `map_y_mm`): the card draws them the same way, walls and 3D view included. Each room is numbered by its Roomba+ region id (for the `rooms` option), so its number stays the same when it is renamed. Vacuum Map follows every Roomba+ robot from its own setup, card open or not: the path is the positions the robot went through since the cleaning started (kept while Home Assistant runs, the last 5,000 points), the dock where it last stood docked (unknown after a restart until it docks again). While Roomba+ has no calibration (alignment pending), the last one seen keeps the map in the same orientation. Roomba+ shows one map, so the `map` option does not apply; it gives no no-go zones, virtual walls or obstacles. Nothing more is read from the robot or the cloud.
 
 ## Features
 
@@ -155,7 +155,7 @@ rooms:
 
 ### In ha-vacuum-card
 
-[ha-vacuum-card](https://github.com/juju35/ha-vacuum-card) draws this map in its map section instead of the Roborock or Roomba+ map picture, as soon as Vacuum Map is installed: nothing to configure.
+[ha-vacuum-card](https://github.com/juju35/ha-vacuum-card) draws this map in its map section instead of the Roborock map picture (Roborock robots; ha-vacuum-card does not support Roomba+ yet), as soon as Vacuum Map is installed: nothing to configure.
 
 ## How it works
 

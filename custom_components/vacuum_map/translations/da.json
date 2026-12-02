@@ -7,7 +7,7 @@
       }
     },
     "abort": {
-      "no_roborock": "Opsæt først Roborock / Roomba+-integrationen."
+      "no_integration": "Opsæt først Roborock / Roomba+-integrationen."
     }
   },
   "options": {

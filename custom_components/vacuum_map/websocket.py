@@ -13,8 +13,8 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_track_state_change_event
 
 from .const import DATA_CACHE, DATA_LIVE, DATA_ROOMBA, DATA_SUBSCRIPTIONS, DOMAIN
-from .geometry import geometry_payload, vectorize
-from .roomba_plus import RoombaFollower, RoombaRef, build_grid, roomba_for_entity
+from .geometry import geometry_payload
+from .roomba_plus import RoombaFollower, RoombaRef, read_source, roomba_for_entity
 from .roomba_plus import live_payload as roomba_live_payload
 from .source import (
     GeometryCache,
@@ -87,6 +87,8 @@ async def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConn
         key = (str(getattr(coordinator, "duid_slug", id(coordinator))), map_flag)
         if (result := await cache.async_get(hass, key, raw)) is None:
             return
+        if state.get("closed"):
+            return  # closed while the map was computed
         grid, geometry = result
         event: dict[str, Any] = {"map": map_flag, "live": live_payload(grid, map_data)}
         if geometry.digest != state["geometry"]:
@@ -169,30 +171,22 @@ async def _async_subscribe_roomba(
 ) -> None:
     """A Roomba+ robot: the rooms of its room map, the robot from its tracker, sent again when either changes."""
     follower: RoombaFollower = hass.data[DOMAIN][DATA_ROOMBA]
-    follower.follow(ref)
-    state: dict[str, Any] = {"geometry": None, "source": None, "grid": None, "busy": False, "again": False}
+    follower.follow(ref.vacuum, ref.tracker)
+    state: dict[str, Any] = {"geometry": None, "busy": False, "again": False}
 
     async def _async_send_once() -> None:
         image = hass.states.get(ref.rooms_map)
-        attributes = dict(image.attributes) if image is not None else {}
-        source = (attributes.get("rooms"), attributes.get("calibration_points"))
-        if source != state["source"]:
-            state["source"] = source
-            built = await hass.async_add_executor_job(build_grid, attributes)
-            state["grid"] = None
-            if built is not None:
-                grid, names, icons = built
-                if grid.digest != state["geometry"] or names != state.get("names") or icons != state.get("icons"):
-                    geometry = await hass.async_add_executor_job(vectorize, grid)
-                    state["payload"] = geometry_payload(geometry, names, icons)
-                    state["geometry"], state["names"], state["icons"] = None, names, icons
-                state["grid"] = grid
-        if (grid := state["grid"]) is None:
+        # Read in the event loop into plain tuples: the executor never sees the state's own objects
+        if image is None or (source := read_source(image.attributes)) is None:
+            return  # no room map yet, or unavailable: the card keeps what it has
+        result = await follower.async_map(ref.vacuum, source)
+        if result is None or state.get("closed"):
             return
+        grid, payload = result
         event: dict[str, Any] = {"map": 0, "live": roomba_live_payload(hass, ref, grid, follower)}
-        if grid.digest != state["geometry"]:
-            event["geometry"] = state["payload"]
-            state["geometry"] = grid.digest
+        if payload["id"] != state["geometry"]:
+            event["geometry"] = payload
+            state["geometry"] = payload["id"]
         connection.send_message(websocket_api.event_message(msg["id"], event))
 
     _async_push = _pusher(state, _async_send_once, msg["entity_id"])

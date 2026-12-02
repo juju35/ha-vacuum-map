@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from .geometry import parse_grid, vectorize
-from .roomba_plus import ROOMBA_PLUS, build_grid, roomba_for_entity
+from .roomba_plus import ROOMBA_PLUS, build_map, read_source, roomba_for_entity
 from .source import current_map_flag, list_maps, map_content, roborock_coordinators
 
 
@@ -57,10 +57,11 @@ async def _async_roomba_plus(hass: HomeAssistant) -> list[dict[str, Any]]:
             and (tracker := hass.states.get(ref.tracker)) is not None
             and "map_x_mm" in tracker.attributes,
         }
-        if (built := await hass.async_add_executor_job(build_grid, attributes)) is not None:
-            geometry = await hass.async_add_executor_job(vectorize, built[0])
-            item["size"] = [built[0].width, built[0].height]
-            item["rooms"] = {number: len(rings) for number, rings in geometry.rooms.items()}
-            item["wall_rings"] = len(geometry.walls)
+        source = read_source(attributes)
+        if source is not None and (built := await hass.async_add_executor_job(build_map, source)) is not None:
+            grid, payload = built
+            item["size"] = [grid.width, grid.height]
+            item["rooms"] = {room["id"]: len(room["rings"]) for room in payload["rooms"]}
+            item["wall_rings"] = len(payload["walls"])
         robots.append(item)
     return robots

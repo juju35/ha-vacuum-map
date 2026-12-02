@@ -91,7 +91,12 @@ def roomba(hass: HomeAssistant):
     registry = er.async_get(hass)
     for domain, object_id in (("vacuum", "roomba"), ("image", "roomba_rooms_map"), ("device_tracker", "roomba")):
         registry.async_get_or_create(
-            domain, "roomba_plus", f"b1_{object_id}", config_entry=entry, device_id=device.id, suggested_object_id=object_id
+            domain,
+            "roomba_plus",
+            f"b1_{object_id}",
+            config_entry=entry,
+            device_id=device.id,
+            suggested_object_id=object_id,
         )
     hass.states.async_set(VACUUM, "docked")
     hass.states.async_set(ROOMS_MAP, "2026-12-02T10:00:00", {"rooms": ROOMS, "calibration_points": CALIBRATION})

@@ -144,7 +144,7 @@ def _fill(labels: list[int], width: int, height: int, ring: list[tuple[float, fl
     """Label the pixels whose centre is inside a polygon (even-odd), row by row."""
     count = len(ring)
     ys = [p[1] for p in ring]
-    first, last = max(0, int(math.floor(min(ys)))), min(height - 1, int(math.ceil(max(ys))))
+    first, last = max(0, math.floor(min(ys))), min(height - 1, math.ceil(max(ys)))
     for row in range(first, last + 1):
         cy = row + 0.5
         crossings = []
@@ -160,7 +160,7 @@ def _fill(labels: list[int], width: int, height: int, ring: list[tuple[float, fl
 
 
 def build_grid(attributes: dict[str, Any]) -> tuple[Grid, dict[int, str], dict[int, str]] | None:
-    """The labelled grid of a Roomba+ room map, and the room names and icons, by the number given to each room (1, 2…)."""
+    """The labelled grid of a Roomba+ room map, and the room names and icons by the number given to each room."""
     rooms = _rooms(attributes)
     if not rooms:
         return None
@@ -174,7 +174,9 @@ def build_grid(attributes: dict[str, Any]) -> tuple[Grid, dict[int, str], dict[i
     scale = 1 / (math.sqrt(abs(a * e - b * d)) * MM_PER_PIXEL)
     a, b, c, d, e, f = (v * scale for v in (a, b, c, d, e, f))
     # Rounded so that a corner on a pixel edge stays on it (no extra row or column from float noise)
-    projected = [[(round(a * x + b * y + c, 6), round(d * x + e * y + f, 6)) for x, y in outline] for _, _, outline in rooms]
+    projected = [
+        [(round(a * x + b * y + c, 6), round(d * x + e * y + f, 6)) for x, y in outline] for _, _, outline in rooms
+    ]
     xs = [p[0] for ring in projected for p in ring]
     ys = [p[1] for ring in projected for p in ring]
     left, top = math.floor(min(xs)) - MARGIN, math.floor(min(ys)) - MARGIN
@@ -195,7 +197,7 @@ def build_grid(attributes: dict[str, Any]) -> tuple[Grid, dict[int, str], dict[i
 
 def room_at(grid: Grid, x: float, y: float) -> int | None:
     """The room under a point of the grid (pixels), if any."""
-    col, row = int(math.floor(x)), int(math.floor(y))
+    col, row = math.floor(x), math.floor(y)
     if 0 <= col < grid.width and 0 <= row < grid.height and (label := grid.labels[row * grid.width + col]) > 0:
         return label
     return None

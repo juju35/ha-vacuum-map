@@ -14,8 +14,8 @@ const context = {
 };
 context.window = context;
 vm.createContext(context);
-vm.runInContext(`${source}\nthis.api = { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, vmModelDevice, vmCameraView };`, context);
-const { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, vmModelDevice, vmCameraView } = context.api;
+vm.runInContext(`${source}\nthis.api = { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, VM_IROBOT_MODELS, vmModelDevice, vmCameraView };`, context);
+const { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, VM_IROBOT_MODELS, vmModelDevice, vmCameraView } = context.api;
 
 test('elements and card picker entry are defined once', () => {
   assert.ok(defined['vacuum-map-card']);
@@ -95,11 +95,12 @@ test('illustrated header: night, activity, device picture', () => {
 
 test('model option: Roborock models, drawn like the device', () => {
   const values = VM_ROBOROCK_MODELS.map((o) => o.value);
-  assert.ok(values.includes('roborock.vacuum.a75') && values.includes('roborock.wdv.a194'));
+  assert.ok(values.includes('roborock.vacuum.a75'));
+  // Wet-dry vacuums (F25 Ultra, Dyad) have no map: not offered, not drawn
+  assert.ok(!values.some((v) => /\.(wdv|wetdryvac)\./.test(v)));
   assert.ok(VM_ROBOROCK_MODELS.every((o) => /^Roborock /.test(o.label)));
   assert.ok(!values.some((v) => /^(dreame|xiaomi|deebot)/.test(v) || v === 'rockrobo.vacuum.v1'));
   assert.equal(new Set(VM_ROBOROCK_MODELS.map((o) => o.label)).size, VM_ROBOROCK_MODELS.length);
-  assert.match(vmAutoSvg(vmModelDevice('roborock.wdv.a194'), null), /viewBox="0 0 100 200"/); // F25 Ultra: upright
   assert.match(vmAutoSvg(vmModelDevice('roborock.vacuum.a75'), null), /viewBox="0 0 160 160"/); // Qrevo: in its dock
   assert.match(vmAutoSvg(vmModelDevice('roborock.vacuum.a38'), null), /viewBox="0 0 160 104"/); // Q7 Max: no dock
 });
@@ -167,4 +168,27 @@ test('3D camera views: start view by default, values rounded and kept in range',
   assert.deepEqual(view({ rotation: 200, tilt: 90, zoom: 9, pan_x: -2, pan_y: '0.12345' }), { rotation: -160, tilt: 77, zoom: 4, pan_x: -0.6, pan_y: 0.123 });
   assert.deepEqual(view({ rotation: 'x', tilt: '', zoom: null }), { rotation: 0, tilt: 47, zoom: 1, pan_x: 0, pan_y: 0 });
   assert.equal(vmCameraView({ rotation: -190 }).rotation, 170);
+});
+
+test('iRobot pictures: Roomba+ devices and the iRobot models of the model option', () => {
+  // Roomba+ names its device after the robot: a Combo j9+ is drawn with its Clean Base and front camera
+  const svg = vmAutoSvg({ kind: 'robot', platform: 'roomba_plus', model: 'Roomba Combo j9+', name: 'Roomba Combo j9+', dock: {} });
+  assert.match(svg, /stroke="#6fa8ff"/, 'front camera of the j series');
+  assert.match(svg, /viewBox="0 0 160 160"/, 'drawn with its Clean Base');
+  assert.ok(VM_IROBOT_MODELS.some((o) => o.value === 'c975020' && o.label === 'iRobot Roomba Combo j9+'));
+  assert.match(vmAutoSvg(vmModelDevice('c975020')), /stroke="#6fa8ff"/);
+  // Roomba+ gives the SKU as the model: a Combo j9+ renamed « Kitchen » is still drawn as one
+  assert.match(vmAutoSvg({ kind: 'robot', platform: 'roomba_plus', model: 'c955020', name: 'Kitchen', rawName: 'Kitchen', dock: {} }), /stroke="#6fa8ff"/);
+  // A Braava is drawn at its own size, smaller than a Roomba, as in ha-vacuum-card (the 240 smaller still)
+  const m6 = vmAutoSvg({ kind: 'robot', platform: 'roomba_plus', name: 'Braava jet m6', dock: {} });
+  const b240 = vmAutoSvg({ kind: 'robot', platform: 'braava_240_ble', name: 'Kitchen', dock: {} });
+  const width = (svg) => Number(/<rect x="[^"]+" y="[^"]+" width="([^"]+)"/.exec(svg)[1]);
+  assert.ok(width(b240) < width(m6));
+  assert.deepEqual([...VM_IROBOT_MODELS.map((o) => o.label)], [...VM_IROBOT_MODELS.map((o) => o.label)].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })));
+});
+
+test('the card lists the integrations it draws a map of; any iRobot SKU draws its robot', () => {
+  assert.deepEqual([...defined['vacuum-map-card'].platforms], ['roborock', 'roomba_plus']);
+  // i755840 (Roomba i7+) is not offered by the editor but is a known SKU: its Clean Base is drawn
+  assert.match(vmAutoSvg(vmModelDevice('i755840')), /viewBox="0 0 160 160"/);
 });

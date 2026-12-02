@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import voluptuous as vol
 from homeassistant.components import websocket_api
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.event import async_track_state_change_event
 
-from .const import DATA_CACHE, DATA_LIVE, DATA_SUBSCRIPTIONS, DOMAIN
+from .const import DATA_CACHE, DATA_LIVE, DATA_ROOMBA, DATA_SUBSCRIPTIONS, DOMAIN
 from .geometry import geometry_payload
+from .roomba_plus import RoombaFollower, RoombaRef, read_source, roomba_for_entity
+from .roomba_plus import live_payload as roomba_live_payload
 from .source import (
     GeometryCache,
     coordinator_for_entity,
@@ -34,8 +38,11 @@ def async_register(hass: HomeAssistant) -> None:
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/maps", vol.Required("entity_id"): cv.entity_id})
 @callback
 def ws_maps(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """The maps of a Roborock vacuum, the selected one first."""
+    """The maps of a Roborock vacuum, the selected one first (a Roomba+ robot has one: the map it shows)."""
     if (coordinator := coordinator_for_entity(hass, msg["entity_id"])) is None:
+        if roomba_for_entity(hass, msg["entity_id"]) is not None:
+            connection.send_result(msg["id"], [{"map": 0, "name": "", "current": True}])
+            return
         connection.send_error(msg["id"], "not_found", "No Roborock map for this entity")
         return
     current = current_map_flag(coordinator)
@@ -60,27 +67,14 @@ async def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConn
         connection.send_error(msg["id"], "not_loaded", "Vacuum Map is not set up")
         return
     if (coordinator := coordinator_for_entity(hass, msg["entity_id"])) is None:
+        if (ref := roomba_for_entity(hass, msg["entity_id"])) is not None:
+            await _async_subscribe_roomba(hass, connection, msg, ref)
+            return
         connection.send_error(msg["id"], "not_found", "No Roborock map for this entity")
         return
     cache: GeometryCache = hass.data[DOMAIN][DATA_CACHE]
     fixed_map = msg.get("map")
     state = {"geometry": None, "raw": None, "busy": False, "again": False}
-
-    async def _async_push() -> None:
-        if state["busy"]:
-            state["again"] = True  # an update arrived while the previous one was computed
-            return
-        state["busy"] = True
-        try:
-            while True:
-                state["again"] = False
-                await _async_send_once()
-                if not state["again"]:
-                    break
-        except Exception:
-            _LOGGER.exception("Could not build the map of %s", msg["entity_id"])
-        finally:
-            state["busy"] = False
 
     async def _async_send_once() -> None:
         map_flag = fixed_map if fixed_map is not None else current_map_flag(coordinator)
@@ -93,12 +87,16 @@ async def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConn
         key = (str(getattr(coordinator, "duid_slug", id(coordinator))), map_flag)
         if (result := await cache.async_get(hass, key, raw)) is None:
             return
+        if state.get("closed"):
+            return  # closed while the map was computed
         grid, geometry = result
         event: dict[str, Any] = {"map": map_flag, "live": live_payload(grid, map_data)}
         if geometry.digest != state["geometry"]:
             event["geometry"] = geometry_payload(geometry, room_names(coordinator))
             state["geometry"] = geometry.digest
         connection.send_message(websocket_api.event_message(msg["id"], event))
+
+    _async_push = _pusher(state, _async_send_once, msg["entity_id"])
 
     @callback
     def _on_update() -> None:
@@ -112,6 +110,44 @@ async def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConn
         remove_coordinator()
         remove_live()
 
+    _register_end(hass, connection, msg, state, remove_listener)
+    await _async_push()
+
+
+def _pusher(
+    state: dict[str, Any], send_once: Callable[[], Awaitable[None]], entity_id: str
+) -> Callable[[], Awaitable[None]]:
+    """Send the map once at a time: an update arriving while the previous one is computed sends it again after."""
+
+    async def _async_push() -> None:
+        if state["busy"]:
+            state["again"] = True
+            return
+        state["busy"] = True
+        try:
+            while True:
+                state["again"] = False
+                await send_once()
+                if not state["again"]:
+                    break
+        except Exception:
+            _LOGGER.exception("Could not build the map of %s", entity_id)
+        finally:
+            state["busy"] = False
+
+    return _async_push
+
+
+def _register_end(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    state: dict[str, Any],
+    remove_listener: Any,
+    platform: str = "roborock",
+) -> None:
+    """Close the subscription with the card, or tell the card to subscribe again when the integration it follows (or
+    this one) unloads, or when the entities it follows change."""
     subscriptions: set = hass.data[DOMAIN][DATA_SUBSCRIPTIONS]
 
     @callback
@@ -124,11 +160,53 @@ async def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConn
 
     @callback
     def _end() -> None:
-        """The integration unloads: tell the card, which subscribes again."""
         _close()
         connection.send_message(websocket_api.event_message(msg["id"], {"reset": True}))
 
+    _end.platform = platform  # type: ignore[attr-defined]
+    _end.entity_id = msg["entity_id"]  # type: ignore[attr-defined]
     subscriptions.add(_end)
     connection.subscriptions[msg["id"]] = _close
     connection.send_result(msg["id"])
+
+
+async def _async_subscribe_roomba(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any], ref: RoombaRef
+) -> None:
+    """A Roomba+ robot: the rooms of its room map, the robot from its tracker, sent again when either changes."""
+    follower: RoombaFollower = hass.data[DOMAIN][DATA_ROOMBA]
+    # Followed from the registry (with its mission sensor and room map), never from what this card knows
+    follower.ensure(ref.vacuum)
+    state: dict[str, Any] = {"geometry": None, "busy": False, "again": False, "attributes": None, "source": None}
+
+    async def _async_send_once() -> None:
+        image = hass.states.get(ref.rooms_map)
+        if image is None:
+            return
+        # Read in the event loop into plain tuples (the executor never sees the state's own objects), once per new
+        # attributes: a state's attributes are replaced, never changed in place, when the room map changes
+        if image.attributes is not state["attributes"]:
+            state["attributes"], state["source"] = image.attributes, read_source(image.attributes)
+        if (source := state["source"]) is None:
+            return  # no room map yet, or unavailable: the card keeps what it has
+        result = await follower.async_map(ref.vacuum, source)
+        if result is None or state.get("closed"):
+            return
+        grid, payload = result
+        follower.catch_up(ref.vacuum)
+        event: dict[str, Any] = {"map": 0, "live": roomba_live_payload(hass, ref, grid, follower, source)}
+        if payload["id"] != state["geometry"]:
+            event["geometry"] = payload
+            state["geometry"] = payload["id"]
+        connection.send_message(websocket_api.event_message(msg["id"], event))
+
+    _async_push = _pusher(state, _async_send_once, msg["entity_id"])
+
+    @callback
+    def _on_change(_: Event) -> None:
+        hass.async_create_task(_async_push(), eager_start=True)
+
+    watched = [ref.rooms_map, ref.vacuum] + ([ref.tracker] if ref.tracker else [])
+    remove = async_track_state_change_event(hass, watched, _on_change)
+    _register_end(hass, connection, msg, state, remove, platform="roomba_plus")
     await _async_push()

@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Tekent de kaarten van je Roborock-robots, gelezen uit de Roborock-integratie, in de Vacuum Map-kaart. Niets in te vullen."
+        "description": "Tekent de kaarten van je Roborock / Roomba+-robots, gelezen uit de Roborock / Roomba+-integratie, in de Vacuum Map-kaart. Niets in te vullen."
       }
     },
     "abort": {
-      "no_roborock": "Stel eerst de Roborock-integratie in."
+      "no_integration": "Stel eerst de Roborock / Roomba+-integratie in."
     }
   },
   "options": {

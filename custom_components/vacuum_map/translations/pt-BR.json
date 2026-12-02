@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Desenha os mapas dos seus aspiradores Roborock, lidos da integração Roborock, no cartão Vacuum Map. Nada a introduzir."
+        "description": "Desenha os mapas dos seus aspiradores Roborock / Roomba+, lidos da integração Roborock / Roomba+, no cartão Vacuum Map. Nada a introduzir."
       }
     },
     "abort": {
-      "no_roborock": "Configure primeiro a integração Roborock."
+      "no_integration": "Configure primeiro a integração Roborock / Roomba+."
     }
   },
   "options": {

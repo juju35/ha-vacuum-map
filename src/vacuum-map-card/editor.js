@@ -1,6 +1,6 @@
 import { VACUUM_MAP_CARD_VERSION } from "./header.js";
 import { vmT } from "./helpers.js";
-import { VM_ROBOROCK_MODELS } from "./models.js";
+import { VM_IROBOT_MODELS, VM_ROBOROCK_MODELS } from "./models.js";
 import { VacuumMapCard } from "./card.js";
 
 export class VacuumMapCardEditor extends HTMLElement {
@@ -57,7 +57,7 @@ export class VacuumMapCardEditor extends HTMLElement {
       },
       {
         name: 'model',
-        selector: { select: { mode: 'dropdown', options: [{ value: 'auto', label: vmT(this._hass, 'model_auto') }, ...VM_ROBOROCK_MODELS] } },
+        selector: { select: { mode: 'dropdown', options: [{ value: 'auto', label: vmT(this._hass, 'model_auto') }, ...VM_ROBOROCK_MODELS, ...VM_IROBOT_MODELS] } },
       },
     ];
     this._form.data = {
@@ -73,6 +73,8 @@ export class VacuumMapCardEditor extends HTMLElement {
       model: 'auto',
       view: '2d',
       ...this._config,
+      // The model ids of the list are lower case: an SKU written « R980020 » in YAML is shown selected too
+      ...(this._config.model ? { model: String(this._config.model).toLowerCase() } : {}),
       rotation: String(this._config.rotation ?? 0),
     };
   }

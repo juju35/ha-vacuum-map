@@ -32,7 +32,7 @@ export function vmDevice(hass, entityId) {
     }
   }
   return {
-    kind: /\.(wdv|wetdryvac)\./.test(model) ? 'wetdry' : 'robot',
+    kind: /\.(wdv|wetdryvac)\./.test(model) ? 'wetdry' : 'robot', // wet-dry vacuums: no map, no picture
     model,
     name: d?.name_by_user || d?.name || hass?.states?.[entityId]?.attributes?.friendly_name || '',
     rawName: d?.name || '',
@@ -49,9 +49,9 @@ export function vmActivity(state) {
 }
 
 // Size and right edge of the device in the 200 × 80 scene: a robot with its dock or Clean Base (square drawing),
-// an upright wet-dry vacuum, a robot on the floor (out cleaning: about the size of the robot docked in its base, so
+// a robot on the floor (out cleaning: about the size of the robot docked in its base, so
 // that it does not dominate the banner, and room left at the right for its sway).
-export const VM_TARGETS = { base: [104, 70, 196], floor: [58, 30, 186], tall: [56, 76, 190] };
+export const VM_TARGETS = { base: [104, 70, 196], floor: [58, 30, 186] };
 export const vmPct = (v) => `${+(v * 100).toFixed(2)}%`;
 // Position of a picture in the scene (percent of the scene), its drawing standing on the floor
 export function vmPlace(svg) {
@@ -59,7 +59,7 @@ export function vmPlace(svg) {
   const [, , W, H] = num4(/viewBox="([^"]+)"/);
   const box = num4(/data-box="([^"]+)"/);
   const [x0, y0, x1, y1] = box?.length === 4 ? box : [0, 0, W, H];
-  const [bw, bh, right] = VM_TARGETS[W === H ? 'base' : H > W * 1.5 ? 'tall' : 'floor'];
+  const [bw, bh, right] = VM_TARGETS[W === H ? 'base' : 'floor'];
   const s = Math.min(bw / (x1 - x0), bh / (y1 - y0));
   return `left:${vmPct((right - x1 * s) / 200)};top:${vmPct((80 - y1 * s) / 80)};width:${vmPct((W * s) / 200)};height:${vmPct((H * s) / 80)}`;
 }

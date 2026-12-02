@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Рисует карты ваших пылесосов Roborock, полученные из интеграции Roborock, в карточке Vacuum Map. Ничего вводить не нужно."
+        "description": "Рисует карты ваших пылесосов Roborock / Roomba+, полученные из интеграции Roborock / Roomba+, в карточке Vacuum Map. Ничего вводить не нужно."
       }
     },
     "abort": {
-      "no_roborock": "Сначала настройте интеграцию Roborock."
+      "no_integration": "Сначала настройте интеграцию Roborock / Roomba+."
     }
   },
   "options": {

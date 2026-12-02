@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Kreslí mapy vašich vysavačů Roborock, načtené z integrace Roborock, v kartě Vacuum Map. Není co zadávat."
+        "description": "Kreslí mapy vašich vysavačů Roborock / Roomba+, načtené z integrace Roborock / Roomba+, v kartě Vacuum Map. Není co zadávat."
       }
     },
     "abort": {
-      "no_roborock": "Nejprve nastavte integraci Roborock."
+      "no_integration": "Nejprve nastavte integraci Roborock / Roomba+."
     }
   },
   "options": {

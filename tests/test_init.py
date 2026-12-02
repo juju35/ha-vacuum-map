@@ -94,7 +94,7 @@ async def setup(hass: HomeAssistant, roborock: FakeCoordinator) -> MockConfigEnt
 async def test_config_flow_needs_roborock(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     assert result["type"] == "abort"
-    assert result["reason"] == "no_roborock"
+    assert result["reason"] == "no_integration"
 
 
 async def test_config_flow_creates_entry(hass: HomeAssistant, roborock: FakeCoordinator) -> None:

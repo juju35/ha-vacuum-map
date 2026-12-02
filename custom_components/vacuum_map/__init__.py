@@ -1,4 +1,4 @@
-"""Vacuum Map: a clean, live map of Roborock vacuums, drawn by its own Lovelace card."""
+"""Vacuum Map: a clean, live map of Roborock and Roomba+ (iRobot) vacuums, drawn by its own Lovelace card."""
 
 from __future__ import annotations
 
@@ -20,8 +20,9 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.typing import ConfigType
 
-from .const import CARD_URL, DATA_CACHE, DATA_LIVE, DATA_SUBSCRIPTIONS, DOMAIN, THREE_URL, VERSION
+from .const import CARD_URL, DATA_CACHE, DATA_LIVE, DATA_ROOMBA, DATA_SUBSCRIPTIONS, DOMAIN, THREE_URL, VERSION
 from .live import LivePoller
+from .roomba_plus import ROOMBA_PLUS, RoombaFollower
 from .source import ROBOROCK, GeometryCache
 from .websocket import async_register
 
@@ -94,24 +95,37 @@ async def _async_register_resource(hass: HomeAssistant) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Follow the Roborock maps."""
-    hass.data[DOMAIN] = {DATA_CACHE: GeometryCache(), DATA_SUBSCRIPTIONS: set(), DATA_LIVE: LivePoller(hass, entry)}
+    """Follow the Roborock and Roomba+ maps."""
+    hass.data[DOMAIN] = {
+        DATA_CACHE: GeometryCache(),
+        DATA_SUBSCRIPTIONS: set(),
+        DATA_LIVE: LivePoller(hass, entry),
+        # A robot followed by other entities: its cards subscribe again, to follow them too
+        DATA_ROOMBA: RoombaFollower(hass, lambda vacuum: _end_subscriptions(hass, entity_id=vacuum)),
+    }
     if hass.state is CoreState.running and not hass.data.get(CARD_LOADED):
         await _async_load_card(hass)
+    # Roomba+ robots are followed from now on, whether a card is open or not: their path is complete when one opens
+    hass.data[DOMAIN][DATA_ROOMBA].start()
 
     @callback
     def _entry_changed(change: ConfigEntryChange, changed: ConfigEntry) -> None:
-        """A Roborock entry unloads: its coordinators are gone, the cards subscribe again to the new ones."""
-        if changed.domain == ROBOROCK and changed.state is not ConfigEntryState.LOADED:
-            _end_subscriptions(hass)
+        """A Roborock or Roomba+ entry unloads: its coordinators or entities are gone, the cards subscribe again."""
+        if changed.domain in (ROBOROCK, ROOMBA_PLUS) and changed.state is not ConfigEntryState.LOADED:
+            _end_subscriptions(hass, platform=changed.domain)
 
     entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _entry_changed))
     return True
 
 
 @callback
-def _end_subscriptions(hass: HomeAssistant) -> None:
+def _end_subscriptions(hass: HomeAssistant, platform: str | None = None, entity_id: str | None = None) -> None:
+    """End the card subscriptions (those of one integration or one vacuum when given): the cards subscribe again."""
     for end in list(hass.data.get(DOMAIN, {}).get(DATA_SUBSCRIPTIONS, ())):
+        if platform is not None and getattr(end, "platform", None) != platform:
+            continue
+        if entity_id is not None and getattr(end, "entity_id", None) != entity_id:
+            continue
         end()
 
 
@@ -119,6 +133,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _end_subscriptions(hass)
     if live := hass.data.get(DOMAIN, {}).get(DATA_LIVE):
         live.stop()
+    if follower := hass.data.get(DOMAIN, {}).get(DATA_ROOMBA):
+        follower.stop()
     hass.data.pop(DOMAIN, None)
     return True
 

@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Σχεδιάζει τους χάρτες των σκουπών Roborock, από την ενσωμάτωση Roborock, στην κάρτα Vacuum Map. Δεν χρειάζεται να εισαγάγετε τίποτα."
+        "description": "Σχεδιάζει τους χάρτες των σκουπών Roborock / Roomba+, από την ενσωμάτωση Roborock / Roomba+, στην κάρτα Vacuum Map. Δεν χρειάζεται να εισαγάγετε τίποτα."
       }
     },
     "abort": {
-      "no_roborock": "Ρυθμίστε πρώτα την ενσωμάτωση Roborock."
+      "no_integration": "Ρυθμίστε πρώτα την ενσωμάτωση Roborock / Roomba+."
     }
   },
   "options": {

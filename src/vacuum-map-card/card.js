@@ -1,11 +1,16 @@
 import { VM_PALETTE, vmEscape, vmRoomIcon, vmT, vmTone, vmToneColor } from "./helpers.js";
-import { VM_MODEL_NAMES, vmAutoSvg, vmModelDevice } from "./models.js";
+import { VM_MODEL_NAMES, vmAutoSvg, vmIrobotName, vmModelDevice } from "./models.js";
 import { VM_BANNER_STYLE, vmActivity, vmDevice, vmIsNight, vmPlace, vmSceneSvg } from "./banner.js";
 import { vmInside, vmLoadThree } from "./three.js";
 import { VmScene } from "./scene.js";
 import { VM_FULL_STYLE, VM_STYLE } from "./styles.js";
 
 export class VacuumMapCard extends HTMLElement {
+  // Integrations this card draws a map of: ha-vacuum-card shows it in place of their map picture only for these.
+  static get platforms() {
+    return ['roborock', 'roomba_plus'];
+  }
+
   static getConfigElement() {
     return document.createElement('vacuum-map-card-editor');
   }
@@ -234,7 +239,8 @@ export class VacuumMapCard extends HTMLElement {
     const own = rooms[room.id] || rooms[String(room.id)] || rooms[room.name] || {};
     return {
       name: own.name || room.name,
-      icon: own.icon || vmRoomIcon(own.name || room.name),
+      // The integration's icon (Roomba+) unless renamed here, else one guessed from the name
+      icon: own.icon || (!own.name && room.icon) || vmRoomIcon(own.name || room.name),
       color: own.color || VM_PALETTE[index % VM_PALETTE.length],
       hidden: own.hidden === true,
     };
@@ -294,9 +300,10 @@ export class VacuumMapCard extends HTMLElement {
       this._devFor = [entity, h.devices, h.entities];
       this._dev = vmDevice(h, entity);
     }
-    // `model`: a model id to draw that model instead of the device's own (auto: the device's)
-    const model = this._config.model;
-    const dev = model && model !== 'auto' && Object.hasOwn(VM_MODEL_NAMES, String(model).toLowerCase()) ? vmModelDevice(String(model).toLowerCase()) : this._dev;
+    // `model`: a Roborock model id or an iRobot SKU to draw that model instead of the device's own (auto: the device's)
+    const model = String(this._config.model || '').toLowerCase();
+    const known = model && model !== 'auto' && (Object.hasOwn(VM_MODEL_NAMES, model) || vmIrobotName(model));
+    const dev = known ? vmModelDevice(model) : this._dev;
     const key = `${JSON.stringify(dev)}|${vmActivity(state)}`;
     if (key !== this._artKey) {
       this._artKey = key;

@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Disegna le mappe dei tuoi robot Roborock, lette dall'integrazione Roborock, nella scheda Vacuum Map. Nulla da inserire."
+        "description": "Disegna le mappe dei tuoi robot Roborock / Roomba+, lette dall'integrazione Roborock / Roomba+, nella scheda Vacuum Map. Nulla da inserire."
       }
     },
     "abort": {
-      "no_roborock": "Configura prima l'integrazione Roborock."
+      "no_integration": "Configura prima l'integrazione Roborock / Roomba+."
     }
   },
   "options": {

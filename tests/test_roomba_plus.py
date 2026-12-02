@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -335,7 +337,48 @@ async def test_alignment_pending_keeps_the_last_calibration(
     hass.states.async_set(ROOMS_MAP, "2026-12-02T11:00:00", {"rooms": ROOMS, "alignment_pending": True})
     event = await _event(client)
     assert "geometry" not in event
+    # The rooms are not in the robot's frame until the alignment is done: nothing is placed meanwhile
+    assert first["live"]["robot"] is not None
+    assert (event["live"]["robot"], event["live"]["charger"], event["live"]["path"]) == (None, None, [])
+    hass.states.async_set(ROOMS_MAP, "2026-12-02T12:00:00", {"rooms": ROOMS, "alignment_pending": False})
+    event = await _event(client)
     assert event["live"]["robot"] == first["live"]["robot"]
+
+
+# A Roomba J9+ with Roomba+ 4.6.13 (issue #29): alignment pending, the position asked for, the room named by Roomba+
+J9 = json.loads((Path(__file__).parent / "fixtures" / "roomba_plus_j9.json").read_text(encoding="utf-8"))
+J9_CLEANING = {"x_mm": -1070, "y_mm": 2090, "map_x_mm": 2090, "map_y_mm": -1070, "position_source": "request"}
+
+
+async def test_j9_robot_is_not_placed_until_aligned(
+    hass: HomeAssistant, hass_ws_client, setup: MockConfigEntry
+) -> None:
+    client, _ = await _subscribed(hass, hass_ws_client)
+    hass.states.async_set(ROOMS_MAP, "2026-12-02T11:00:00", copy.deepcopy(J9))
+    event = await _event(client)
+    rooms = {room["id"]: room["name"] for room in event["geometry"]["rooms"]}
+    assert rooms == {1: "Salon", 2: "Salle à manger", 5: "Cuisine", 6: "Vestibule", 7: "Salle de bains"}
+    hass.states.async_set(VACUUM, "cleaning")
+    await _event(client)
+    hass.states.async_set(TRACKER, "not_home", {**J9_CLEANING, "room": "Salle de bains", "next_room": None})
+    event = await _event(client)
+    # Its position lies outside every room: not shown, nor its path; the room is the one Roomba+ names
+    assert (event["live"]["robot"], event["live"]["path"]) == (None, [])
+    assert event["live"]["room"] == 7
+    # Only the start, where the robot was placed before: the position asked for is not kept
+    assert hass.data[DOMAIN]["roomba"].path(VACUUM) == [200.0, 200.0]
+    # A room Roomba+ names that the map does not have: no room
+    hass.states.async_set(TRACKER, "not_home", {**J9_CLEANING, "room": "Garage"})
+    assert (await _event(client))["live"]["room"] is None
+
+
+async def test_named_room_wins_over_the_position(hass: HomeAssistant, hass_ws_client, setup: MockConfigEntry) -> None:
+    client, first = await _subscribed(hass, hass_ws_client)
+    assert first["live"]["room"] == 1
+    hass.states.async_set(TRACKER, "home", {"map_x_mm": 200, "map_y_mm": 200, "room": "Kitchen"})
+    event = await _event(client)
+    assert event["live"]["robot"] == first["live"]["robot"]
+    assert event["live"]["room"] == 2
 
 
 async def test_unsubscribe_and_roomba_plus_unload(

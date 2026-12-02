@@ -295,9 +295,11 @@ def room_at(grid: Grid, x: float, y: float) -> int | None:
 
 
 def robot_mm(hass: HomeAssistant, tracker: str | None) -> tuple[float, float] | None:
-    """Where the robot is, in the map's frame (Roomba+ 4.2.20 and later)."""
+    """Where the robot is, in the map's frame (Roomba+ 4.2.20 and later). A position the robot was asked for
+    (`position_source: request`) is metres from the dock that Roomba+ has not compared with the rooms yet: it is not
+    placed."""
     state = hass.states.get(tracker) if tracker else None
-    if state is None:
+    if state is None or state.attributes.get("position_source") == "request":
         return None
     x, y = _number(state.attributes.get("map_x_mm")), _number(state.attributes.get("map_y_mm"))
     return (x, y) if x is not None and y is not None else None
@@ -496,8 +498,28 @@ class RoombaFollower:
             self._registry_remover = None
 
 
-def live_payload(hass: HomeAssistant, ref: RoombaRef, grid: Grid, follower: RoombaFollower) -> dict[str, Any]:
-    """The moving part, as for a Roborock map: Roomba+ has no zones, walls or obstacles to give."""
+def aligned(hass: HomeAssistant, rooms_map: str) -> bool:
+    """Whether the rooms are in the robot's frame: while Roomba+'s alignment is pending, they are drawn in the frame of
+    the iRobot map, where the robot's position means nothing."""
+    state = hass.states.get(rooms_map)
+    return state is None or state.attributes.get("alignment_pending") is not True
+
+
+def tracker_room(hass: HomeAssistant, tracker: str | None, source: RoomsSource) -> int | None:
+    """The room Roomba+ says the robot is cleaning (its tracker's `room`, during a mission), by name."""
+    state = hass.states.get(tracker) if tracker else None
+    name = state.attributes.get("room") if state is not None else None
+    if not isinstance(name, str) or not name:
+        return None
+    return next((n for n, room in zip(_numbers(source), source.rooms, strict=True) if room[1] == name), None)
+
+
+def live_payload(
+    hass: HomeAssistant, ref: RoombaRef, grid: Grid, follower: RoombaFollower, source: RoomsSource
+) -> dict[str, Any]:
+    """The moving part, as for a Roborock map: Roomba+ has no zones, walls or obstacles to give. Nothing is placed
+    while the rooms are not aligned with the robot's frame; the current room is the one Roomba+ names, else the one
+    under the robot."""
 
     def point(mm: tuple[float, float] | None) -> dict[str, float] | None:
         if mm is None:
@@ -505,16 +527,18 @@ def live_payload(hass: HomeAssistant, ref: RoombaRef, grid: Grid, follower: Room
         x, y = grid.to_image(*mm)
         return {"x": round(x, 1), "y": round(y, 1)}
 
-    robot = point(robot_mm(hass, follower.tracker(ref.vacuum) or ref.tracker))
+    tracker = follower.tracker(ref.vacuum) or ref.tracker
+    placed = aligned(hass, ref.rooms_map)
+    robot = point(robot_mm(hass, tracker)) if placed else None
     flat: list[float] = []
-    mm_path = follower.path(ref.vacuum)
+    mm_path = follower.path(ref.vacuum) if placed else []
     for i in range(0, len(mm_path) - 1, 2):
         x, y = grid.to_image(mm_path[i], mm_path[i + 1])
         flat.extend((round(x, 1), round(y, 1)))
     return {
         "robot": robot,
-        "charger": point(follower.dock(ref.vacuum)),
-        "room": room_at(grid, robot["x"], robot["y"]) if robot else None,
+        "charger": point(follower.dock(ref.vacuum)) if placed else None,
+        "room": tracker_room(hass, tracker, source) or (room_at(grid, robot["x"], robot["y"]) if robot else None),
         "path": [flat] if len(flat) >= 4 else [],
         "mop_path": [],
         "no_go": [],

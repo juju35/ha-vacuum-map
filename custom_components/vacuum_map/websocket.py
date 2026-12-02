@@ -194,7 +194,7 @@ async def _async_subscribe_roomba(
             return
         grid, payload = result
         follower.catch_up(ref.vacuum)
-        event: dict[str, Any] = {"map": 0, "live": roomba_live_payload(hass, ref, grid, follower)}
+        event: dict[str, Any] = {"map": 0, "live": roomba_live_payload(hass, ref, grid, follower, source)}
         if payload["id"] != state["geometry"]:
             event["geometry"] = payload
             state["geometry"] = payload["id"]

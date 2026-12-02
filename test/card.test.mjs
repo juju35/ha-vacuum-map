@@ -177,6 +177,8 @@ test('iRobot pictures: Roomba+ devices and the iRobot models of the model option
   assert.match(svg, /viewBox="0 0 160 160"/, 'drawn with its Clean Base');
   assert.ok(VM_IROBOT_MODELS.some((o) => o.value === 'c975020' && o.label === 'iRobot Roomba Combo j9+'));
   assert.match(vmAutoSvg(vmModelDevice('c975020')), /stroke="#6fa8ff"/);
+  // The commercial name as the model, the device renamed: still a Combo j9+
+  assert.match(vmAutoSvg({ kind: 'robot', platform: 'roomba_plus', model: 'Roomba Combo j9+', name: 'Kitchen', rawName: 'Kitchen', dock: {} }), /stroke="#6fa8ff"/);
   // A Braava is drawn at its own size, smaller than a Roomba, as in ha-vacuum-card (the 240 smaller still)
   const m6 = vmAutoSvg({ kind: 'robot', platform: 'roomba_plus', name: 'Braava jet m6', dock: {} });
   const b240 = vmAutoSvg({ kind: 'robot', platform: 'braava_240_ble', name: 'Kitchen', dock: {} });

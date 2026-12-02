@@ -155,7 +155,7 @@ rooms:
 
 ### In ha-vacuum-card
 
-[ha-vacuum-card](https://github.com/juju35/ha-vacuum-card) draws this map in its map section instead of the Roborock map picture (Roborock robots; ha-vacuum-card does not support Roomba+ yet), as soon as Vacuum Map is installed: nothing to configure.
+[ha-vacuum-card](https://github.com/juju35/ha-vacuum-card) draws this map in its map section instead of the map picture (Roborock robots, and Roomba+ robots from ha-vacuum-card 2.24.0), as soon as Vacuum Map is installed: nothing to configure.
 
 ## How it works
 

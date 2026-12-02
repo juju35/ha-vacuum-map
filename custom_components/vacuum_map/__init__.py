@@ -100,26 +100,32 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         DATA_CACHE: GeometryCache(),
         DATA_SUBSCRIPTIONS: set(),
         DATA_LIVE: LivePoller(hass, entry),
-        DATA_ROOMBA: RoombaFollower(hass),
+        # A robot followed by other entities: its cards subscribe again, to follow them too
+        DATA_ROOMBA: RoombaFollower(hass, lambda vacuum: _end_subscriptions(hass, entity_id=vacuum)),
     }
-    # Roomba+ robots are followed from now on, whether a card is open or not: their path is complete when one opens
-    hass.data[DOMAIN][DATA_ROOMBA].start()
     if hass.state is CoreState.running and not hass.data.get(CARD_LOADED):
         await _async_load_card(hass)
+    # Roomba+ robots are followed from now on, whether a card is open or not: their path is complete when one opens
+    hass.data[DOMAIN][DATA_ROOMBA].start()
 
     @callback
     def _entry_changed(change: ConfigEntryChange, changed: ConfigEntry) -> None:
         """A Roborock or Roomba+ entry unloads: its coordinators or entities are gone, the cards subscribe again."""
         if changed.domain in (ROBOROCK, ROOMBA_PLUS) and changed.state is not ConfigEntryState.LOADED:
-            _end_subscriptions(hass)
+            _end_subscriptions(hass, platform=changed.domain)
 
     entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _entry_changed))
     return True
 
 
 @callback
-def _end_subscriptions(hass: HomeAssistant) -> None:
+def _end_subscriptions(hass: HomeAssistant, platform: str | None = None, entity_id: str | None = None) -> None:
+    """End the card subscriptions (those of one integration or one vacuum when given): the cards subscribe again."""
     for end in list(hass.data.get(DOMAIN, {}).get(DATA_SUBSCRIPTIONS, ())):
+        if platform is not None and getattr(end, "platform", None) != platform:
+            continue
+        if entity_id is not None and getattr(end, "entity_id", None) != entity_id:
+            continue
         end()
 
 

@@ -177,12 +177,18 @@ test('iRobot pictures: Roomba+ devices and the iRobot models of the model option
   assert.match(svg, /viewBox="0 0 160 160"/, 'drawn with its Clean Base');
   assert.ok(VM_IROBOT_MODELS.some((o) => o.value === 'c975020' && o.label === 'iRobot Roomba Combo j9+'));
   assert.match(vmAutoSvg(vmModelDevice('c975020')), /stroke="#6fa8ff"/);
-  // The commercial name as the model, the device renamed: still a Combo j9+
-  assert.match(vmAutoSvg({ kind: 'robot', platform: 'roomba_plus', model: 'Roomba Combo j9+', name: 'Kitchen', rawName: 'Kitchen', dock: {} }), /stroke="#6fa8ff"/);
+  // Roomba+ gives the SKU as the model: a Combo j9+ renamed « Kitchen » is still drawn as one
+  assert.match(vmAutoSvg({ kind: 'robot', platform: 'roomba_plus', model: 'c955020', name: 'Kitchen', rawName: 'Kitchen', dock: {} }), /stroke="#6fa8ff"/);
   // A Braava is drawn at its own size, smaller than a Roomba, as in ha-vacuum-card (the 240 smaller still)
   const m6 = vmAutoSvg({ kind: 'robot', platform: 'roomba_plus', name: 'Braava jet m6', dock: {} });
   const b240 = vmAutoSvg({ kind: 'robot', platform: 'braava_240_ble', name: 'Kitchen', dock: {} });
   const width = (svg) => Number(/<rect x="[^"]+" y="[^"]+" width="([^"]+)"/.exec(svg)[1]);
   assert.ok(width(b240) < width(m6));
   assert.deepEqual([...VM_IROBOT_MODELS.map((o) => o.label)], [...VM_IROBOT_MODELS.map((o) => o.label)].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })));
+});
+
+test('the card lists the integrations it draws a map of; any iRobot SKU draws its robot', () => {
+  assert.deepEqual([...defined['vacuum-map-card'].platforms], ['roborock', 'roomba_plus']);
+  // i755840 (Roomba i7+) is not offered by the editor but is a known SKU: its Clean Base is drawn
+  assert.match(vmAutoSvg(vmModelDevice('i755840')), /viewBox="0 0 160 160"/);
 });

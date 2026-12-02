@@ -233,11 +233,14 @@ async def test_new_cleaning_starts_a_new_path(hass: HomeAssistant, hass_ws_clien
     await client.send_json({"id": 5, "type": f"{DOMAIN}/subscribe", "entity_id": VACUUM})
     await client.receive_json()
     await _event(client)
-    hass.states.async_set(VACUUM, "cleaning")
-    hass.states.async_set(TRACKER, "not_home", {"map_x_mm": 1000, "map_y_mm": 1000})
-    hass.states.async_set(VACUUM, "docked")
-    hass.states.async_set(VACUUM, "cleaning")
-    await hass.async_block_till_done()
+    for entity, state, attributes in (
+        (VACUUM, "cleaning", {}),
+        (TRACKER, "not_home", {"map_x_mm": 1000, "map_y_mm": 1000}),
+        (VACUUM, "docked", {}),
+        (VACUUM, "cleaning", {}),
+    ):
+        hass.states.async_set(entity, state, attributes)
+        await hass.async_block_till_done()
     follower = hass.data[DOMAIN]["roomba"]
     assert follower.path(VACUUM) == [1000.0, 1000.0]
 
@@ -273,6 +276,7 @@ async def test_tracker_enabled_later_is_followed(hass: HomeAssistant, roomba: Mo
     await hass.async_block_till_done()
     follower = hass.data[DOMAIN]["roomba"]
     hass.states.async_set(VACUUM, "cleaning")
+    await hass.async_block_till_done()
     hass.states.async_set(TRACKER, "not_home", {"map_x_mm": 1000, "map_y_mm": 1000})
     await hass.async_block_till_done()
     assert follower.path(VACUUM) == []  # the tracker is not followed while disabled
@@ -300,6 +304,7 @@ async def test_name_or_icon_change_sends_the_geometry_again(
     hass.states.async_set(ROOMS_MAP, "2026-12-02T11:00:00", {"rooms": rooms, "calibration_points": CALIBRATION})
     event = await _event(client)
     assert [room.get("icon") for room in event["geometry"]["rooms"]] == ["mdi:sofa", "mdi:stove"]
+    rooms = copy.deepcopy(rooms)  # new attributes, as Roomba+ gives them (Home Assistant keeps equal ones)
     rooms["Kitchen"]["name"] = "Cuisine"
     hass.states.async_set(ROOMS_MAP, "2026-12-02T12:00:00", {"rooms": rooms, "calibration_points": CALIBRATION})
     event = await _event(client)
@@ -361,3 +366,96 @@ async def test_unload_stops_following(hass: HomeAssistant, setup: MockConfigEntr
     hass.states.async_set(TRACKER, "not_home", {"map_x_mm": 3000, "map_y_mm": 1000})
     await hass.async_block_till_done()
     assert follower.path(VACUUM) == []
+
+
+async def test_a_new_mission_starts_a_new_path(hass: HomeAssistant, roomba: MockConfigEntry) -> None:
+    """Roomba+'s mission start time: a new value is a new mission, whatever the vacuum went through in between."""
+    registry = er.async_get(hass)
+    device_id = registry.async_get(VACUUM).device_id
+    registry.async_get_or_create(
+        "sensor",
+        "roomba_plus",
+        "b1_mission_start_time",
+        config_entry=roomba,
+        device_id=device_id,
+        suggested_object_id="roomba_mission_start_time",
+        translation_key="mission_start_time",
+    )
+    mission = "sensor.roomba_mission_start_time"
+    hass.states.async_set(mission, "2026-12-02T08:00:00+00:00")
+    entry = MockConfigEntry(domain=DOMAIN, title="Vacuum Map")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    follower = hass.data[DOMAIN]["roomba"]
+    for entity, state, attributes in (
+        (VACUUM, "cleaning", {}),
+        (TRACKER, "not_home", {"map_x_mm": 1000, "map_y_mm": 1000}),
+        (VACUUM, "error", {}),  # stuck, then back to cleaning: the same mission, the same path
+        (VACUUM, "cleaning", {}),
+    ):
+        hass.states.async_set(entity, state, attributes)
+        await hass.async_block_till_done()
+    assert follower.path(VACUUM) == [200.0, 200.0, 1000.0, 1000.0]
+    hass.states.async_set(mission, "2026-12-02T10:00:00+00:00")  # a new mission, even from an error
+    await hass.async_block_till_done()
+    assert follower.path(VACUUM) == [1000.0, 1000.0]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_removed_robot_is_forgotten(hass: HomeAssistant, setup: MockConfigEntry) -> None:
+    follower = hass.data[DOMAIN]["roomba"]
+    for entity, state, attributes in (
+        (VACUUM, "cleaning", {}),
+        (TRACKER, "not_home", {"map_x_mm": 1000, "map_y_mm": 1000}),
+    ):
+        hass.states.async_set(entity, state, attributes)
+        await hass.async_block_till_done()
+    assert follower.path(VACUUM)
+    er.async_get(hass).async_remove(VACUUM)
+    await hass.async_block_till_done()
+    assert follower.path(VACUUM) == []
+    assert follower.dock(VACUUM) is None
+
+
+async def test_tracker_renamed_resubscribes_its_cards(
+    hass: HomeAssistant, hass_ws_client, setup: MockConfigEntry
+) -> None:
+    client, _ = await _subscribed(hass, hass_ws_client)
+    er.async_get(hass).async_update_entity(TRACKER, new_entity_id="device_tracker.roomba_renamed")
+    await hass.async_block_till_done()
+    assert (await client.receive_json())["event"] == {"reset": True}
+
+
+async def test_only_the_cards_of_the_unloaded_integration_resubscribe(
+    hass: HomeAssistant, hass_ws_client, setup: MockConfigEntry
+) -> None:
+    from custom_components.vacuum_map import _end_subscriptions
+
+    client, _ = await _subscribed(hass, hass_ws_client)
+    _end_subscriptions(hass, platform="roborock")  # a Roborock entry unloads: not this Roomba+ card
+    hass.states.async_set(TRACKER, "not_home", {"map_x_mm": 1000, "map_y_mm": 1000})
+    assert "live" in await _event(client)
+    _end_subscriptions(hass, platform="roomba_plus")
+    assert (await client.receive_json())["event"] == {"reset": True}
+
+
+async def test_a_room_map_too_large_is_logged_once(
+    hass: HomeAssistant, hass_ws_client, setup: MockConfigEntry, caplog: pytest.LogCaptureFixture
+) -> None:
+    huge = {"Big": {"name": "Big", "outline": [[0, 0], [60000, 0], [60000, 60000], [0, 60000]]}}
+    hass.states.async_set(ROOMS_MAP, "2026-12-02T11:00:00", {"rooms": huge})
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 5, "type": f"{DOMAIN}/subscribe", "entity_id": VACUUM})
+    assert (await client.receive_json())["success"]
+    hass.states.async_set(TRACKER, "not_home", {"map_x_mm": 1000, "map_y_mm": 1000})
+    await hass.async_block_till_done()
+    assert caplog.text.count("is not drawn") == 1
+
+
+async def test_only_a_vacuum_is_a_roomba(hass: HomeAssistant, roomba: MockConfigEntry) -> None:
+    from custom_components.vacuum_map.roomba_plus import roomba_for_entity
+
+    assert roomba_for_entity(hass, VACUUM) is not None
+    assert roomba_for_entity(hass, ROOMS_MAP) is None
+    assert roomba_for_entity(hass, TRACKER) is None

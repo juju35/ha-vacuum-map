@@ -161,7 +161,7 @@ export const VM_ROBOROCK_MODELS = Object.entries(VM_MODEL_NAMES)
   .filter(([value, name], i, all) => vmBrandOf(value) === 'roborock' && all.findIndex(([, n]) => n === name) === i)
   .map(([value, name]) => ({ value, label: `Roborock ${name}` }))
   .sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
-// iRobot models offered by the `model` option, by SKU (the European ones; any SKU works in YAML).
+// iRobot models offered by the visual editor, by SKU (the European ones); any iRobot SKU works in YAML.
 export const VM_IROBOT_MODELS = VM_IROBOT_SKUS.map((value) => ({ value, label: `iRobot ${vmIrobotName(value)}` })).sort((a, b) =>
   a.label.localeCompare(b.label, "en", { numeric: true })
 );
@@ -172,9 +172,7 @@ export const vmModelDevice = (model) => ({ kind: 'robot', model, dock: {} });
 // Name the picture is drawn from: the device name and the commercial name of its model.
 export const vmModelName = (dev) => {
   const m = String(dev.model || "").toLowerCase();
-  // iRobot integrations may give the commercial name as the model (Roomba+: "Roomba Combo j9+") rather than the SKU.
-  const irobotModel = VM_IROBOT_PLATFORMS.has(dev.platform) && !/\./.test(m) ? dev.model : null;
-  return [dev.rawName || dev.name, VM_MODEL_NAMES[m] || vmIrobotName(m) || irobotModel].filter(Boolean).join(" ");
+  return [dev.rawName || dev.name, VM_MODEL_NAMES[m] || vmIrobotName(m)].filter(Boolean).join(" ");
 };
 // Automatic picture: Saros robots, the E / C1 series and the Mi Essential / 1C have no LiDAR turret, the Q series
 // (Q5…Q10, Qrevo), the Mi / Xiaomi and the Dreame robots are white, the dock is drawn when the integration reports one (or the

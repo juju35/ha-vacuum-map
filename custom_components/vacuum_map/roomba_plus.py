@@ -10,6 +10,7 @@ the card gets the same rooms, walls and live part whatever the vacuum.
 from __future__ import annotations
 
 import hashlib
+import logging
 import math
 from array import array
 from collections.abc import Callable
@@ -22,7 +23,11 @@ from homeassistant.helpers.event import async_track_state_change_event
 
 from .geometry import MM_PER_PIXEL, OUTSIDE, WALL_BAND, Grid, geometry_payload, vectorize
 
+_LOGGER = logging.getLogger(__name__)
+
 ROOMBA_PLUS = "roomba_plus"
+# Entity registry changes that can change which entities a robot is followed by
+FOLLOW_CHANGES = {"disabled_by", "entity_id", "device_id"}
 
 # Empty pixels kept around the rooms: the wall band and a pixel of air
 MARGIN = WALL_BAND + 2
@@ -78,12 +83,19 @@ def _tracker(entries: list[er.RegistryEntry]) -> str | None:
     return next((e.entity_id for e in entries if e.domain == "device_tracker"), None)
 
 
+def _mission(entries: list[er.RegistryEntry]) -> str | None:
+    """The sensor of the current mission's start: a new value is a new mission."""
+    return next((e.entity_id for e in entries if e.translation_key == "mission_start_time"), None)
+
+
 def roomba_for_entity(hass: HomeAssistant, entity_id: str) -> RoombaRef | None:
     """The room map and tracker of the Roomba+ robot that owns a vacuum entity.
 
     The room map is the image of the device whose state has rooms, else the one named like a room map (its state may
     not be there yet: the card waits for it).
     """
+    if not entity_id.startswith("vacuum."):
+        return None
     entries = _device_entries(hass, entity_id)
     maps = []
     for entry in entries:
@@ -100,12 +112,13 @@ def roomba_for_entity(hass: HomeAssistant, entity_id: str) -> RoombaRef | None:
     return RoombaRef(entity_id, min(maps)[2], _tracker(entries))
 
 
-def roomba_vacuums(hass: HomeAssistant) -> dict[str, str | None]:
-    """Every Roomba+ vacuum and its tracker, from the entity registry."""
+def roomba_vacuums(hass: HomeAssistant) -> dict[str, tuple[str | None, str | None]]:
+    """Every Roomba+ vacuum, its tracker and its mission start sensor, from the entity registry."""
     out = {}
     for entry in list(er.async_get(hass).entities.values()):
         if entry.platform == ROOMBA_PLUS and entry.domain == "vacuum" and entry.disabled_by is None:
-            out[entry.entity_id] = _tracker(_device_entries(hass, entry.entity_id))
+            entries = _device_entries(hass, entry.entity_id)
+            out[entry.entity_id] = (_tracker(entries), _mission(entries))
     return out
 
 
@@ -292,20 +305,24 @@ class RoombaFollower:
     """Every Roomba+ robot, followed from the setup of the integration: its path and dock, and the geometry of its room
     map, shared by the cards.
 
-    Roomba+ gives the robot's position, not its path: the path is the positions it went through since the cleaning
-    started. The dock is where the robot last stood docked (unknown after a restart until it docks again).
+    Roomba+ gives the robot's position, not its path: the path is the positions it went through since the mission
+    started (a new mission start time, or cleaning again from the dock or idle). The dock is where the robot last stood
+    docked (unknown after a restart until it docks again).
     """
 
-    def __init__(self, hass: HomeAssistant) -> None:
+    def __init__(self, hass: HomeAssistant, on_entities_changed: Callable[[str], None] | None = None) -> None:
         self._hass = hass
+        self._on_entities_changed = on_entities_changed
         self._paths: dict[str, list[float]] = {}
         self._docks: dict[str, tuple[float, float]] = {}
-        self._watched: dict[str, tuple[str, ...]] = {}
+        self._missions: dict[str, str] = {}
+        self._watched: dict[str, tuple[str | None, ...]] = {}
         self._removers: dict[str, Callable[[], None]] = {}
         self._registry_remover: Callable[[], None] | None = None
-        # Per vacuum: the source last drawn and its result; the last calibration seen
+        # Per vacuum: the source last drawn and its result; the last calibration seen; robots whose map is not drawn
         self._maps: dict[str, tuple[RoomsSource, tuple[Grid, dict[str, Any]] | None]] = {}
         self._calibrations: dict[str, tuple[float, ...]] = {}
+        self._warned: set[str] = set()
 
     def path(self, vacuum: str) -> list[float]:
         return self._paths.get(vacuum, [])
@@ -315,51 +332,94 @@ class RoombaFollower:
 
     @callback
     def start(self) -> None:
-        """Follow every Roomba+ vacuum now, and again whenever the entity registry changes (a tracker enabled, a robot
-        added or removed)."""
+        """Follow every Roomba+ vacuum now, and again when the entity registry changes in a way that matters (a robot
+        added or removed, a tracker enabled, an entity renamed)."""
         self.refresh()
+
+        @callback
+        def _matters(event_data: Any) -> bool:
+            entity_id = str(event_data.get("entity_id", ""))
+            if not entity_id.startswith(("vacuum.", "device_tracker.", "sensor.")):
+                return False
+            if event_data.get("action") in ("create", "remove"):
+                return True
+            return bool(FOLLOW_CHANGES & set(event_data.get("changes") or {}))
 
         @callback
         def _registry_updated(event: Event) -> None:
             self.refresh()
 
-        self._registry_remover = self._hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _registry_updated)
+        self._registry_remover = self._hass.bus.async_listen(
+            er.EVENT_ENTITY_REGISTRY_UPDATED, _registry_updated, event_filter=_matters
+        )
 
     @callback
     def refresh(self) -> None:
         vacuums = roomba_vacuums(self._hass)
-        for vacuum in [v for v in self._removers if v not in vacuums]:
-            self._removers.pop(vacuum)()
-            self._watched.pop(vacuum, None)
-        for vacuum, tracker in vacuums.items():
-            self.follow(vacuum, tracker)
+        for vacuum in [v for v in self._watched if v not in vacuums]:
+            self.forget(vacuum)
+        for vacuum, (tracker, mission) in vacuums.items():
+            self.follow(vacuum, tracker, mission)
 
     @callback
-    def follow(self, vacuum: str, tracker: str | None) -> None:
-        """Listen to the vacuum and its tracker; again with the new entities when the tracker changed."""
-        watched = (vacuum, tracker) if tracker else (vacuum,)
-        if self._watched.get(vacuum) == watched:
+    def forget(self, vacuum: str) -> None:
+        """A robot gone (removed, disabled, renamed): nothing of it is kept."""
+        if remove := self._removers.pop(vacuum, None):
+            remove()
+        for store in (self._watched, self._paths, self._docks, self._missions, self._maps, self._calibrations):
+            store.pop(vacuum, None)  # type: ignore[attr-defined]
+        self._warned.discard(vacuum)
+
+    @callback
+    def follow(self, vacuum: str, tracker: str | None, mission: str | None = None) -> None:
+        """Listen to the vacuum, its tracker and its mission start; again when one of them changed (and the cards
+        following it are told, so that they follow the new entities too)."""
+        watched = (vacuum, tracker, mission)
+        previous = self._watched.get(vacuum)
+        if previous == watched:
             return
         if remove := self._removers.pop(vacuum, None):
             remove()
 
         @callback
         def _changed(event: Event) -> None:
-            self._note(vacuum, tracker, event)
+            self._note(vacuum, event)
 
         self._watched[vacuum] = watched
-        self._removers[vacuum] = async_track_state_change_event(self._hass, list(watched), _changed)
-        self._note(vacuum, tracker, None)
+        entities = [e for e in watched if e]
+        self._removers[vacuum] = async_track_state_change_event(self._hass, entities, _changed)
+        self._note(vacuum, None)
+        if previous is not None and self._on_entities_changed is not None:
+            self._on_entities_changed(vacuum)
 
     @callback
-    def _note(self, vacuum: str, tracker: str | None, event: Event | None) -> None:
+    def catch_up(self, vacuum: str) -> None:
+        """Take the robot's position now (a card about to send it: the path ends where the robot is)."""
+        if vacuum in self._watched:
+            self._note(vacuum, None)
+
+    def tracker(self, vacuum: str) -> str | None:
+        watched = self._watched.get(vacuum)
+        return watched[1] if watched else None
+
+    @callback
+    def _note(self, vacuum: str, event: Event | None) -> None:
+        _, tracker, mission = self._watched.get(vacuum, (vacuum, None, None))
         state = self._hass.states.get(vacuum)
         status = state.state if state is not None else None
         path = self._paths.setdefault(vacuum, [])
+        mission_state = self._hass.states.get(mission) if mission else None
+        started = mission_state.state if mission_state is not None else None
+        if started in ("unknown", "unavailable"):
+            started = None
+        if started is not None and started != self._missions.get(vacuum):
+            if vacuum in self._missions:
+                path.clear()  # a new mission
+            self._missions[vacuum] = started
         if event is not None and event.data.get("entity_id") == vacuum:
             old = event.data.get("old_state")
             if status == CLEANING and old is not None and old.state in (DOCKED, IDLE):
-                path.clear()  # a new cleaning (a pause or a return to the dock keeps the path)
+                path.clear()  # cleaning again from the dock or idle (a pause or a return to the dock keeps the path)
         if (position := robot_mm(self._hass, tracker)) is None:
             return
         if status == DOCKED:
@@ -373,8 +433,8 @@ class RoombaFollower:
             del path[: len(path) - 2 * MAX_PATH]
 
     async def async_map(self, vacuum: str, source: RoomsSource) -> tuple[Grid, dict[str, Any]] | None:
-        """The grid and geometry of a room map, computed once for every card. While Roomba+ has no calibration (its
-        alignment pending), the last one seen keeps the map in the same orientation."""
+        """The grid and geometry of a room map, computed once for every card. Rooms given without calibration points
+        use the last calibration seen, so the map keeps its orientation."""
         if source.calibration is not None:
             self._calibrations[vacuum] = source.calibration
         elif (last := self._calibrations.get(vacuum)) is not None:
@@ -384,6 +444,15 @@ class RoombaFollower:
             return cached[1]
         result = await self._hass.async_add_executor_job(build_map, source)
         self._maps[vacuum] = (source, result)
+        if result is None and vacuum not in self._warned:
+            self._warned.add(vacuum)
+            _LOGGER.warning(
+                "The room map of %s is not drawn: more than %s m across, or no room left to draw",
+                vacuum,
+                MAX_SIDE * 50 // 1000,
+            )
+        elif result is not None:
+            self._warned.discard(vacuum)
         return result
 
     @callback
@@ -406,7 +475,7 @@ def live_payload(hass: HomeAssistant, ref: RoombaRef, grid: Grid, follower: Room
         x, y = grid.to_image(*mm)
         return {"x": round(x, 1), "y": round(y, 1)}
 
-    robot = point(robot_mm(hass, ref.tracker))
+    robot = point(robot_mm(hass, follower.tracker(ref.vacuum) or ref.tracker))
     flat: list[float] = []
     mm_path = follower.path(ref.vacuum)
     for i in range(0, len(mm_path) - 1, 2):

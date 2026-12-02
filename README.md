@@ -15,7 +15,7 @@
   <a href="https://www.irobot.com/"><img src="https://raw.githubusercontent.com/juju35/ha-vacuum-map/main/images/irobot.png" alt="iRobot" width="64"></a>
 </p>
 
-Home Assistant integration and Lovelace card that draw a **clean, live map of your Roborock or iRobot (Roomba+) vacuum**: rooms with their name and an icon, walls and doors, the dock, no-go zones, and the robot travelling its path in real time — instead of the pixelated map image.
+Home Assistant integration and Lovelace card that draw a **clean, live map of your Roborock or iRobot (Roomba+) vacuum**: rooms with their name and an icon, walls and doors, the dock, no-go zones, and the robot travelling its path in real time — instead of the pixelated map image. With Roomba+: rooms, walls, the dock where the robot last docked and its path; no doors, zones or obstacles.
 
 [![Open your Home Assistant instance and open a repository inside the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=juju35&repository=ha-vacuum-map&category=integration)
 
@@ -53,15 +53,15 @@ The header follows the model of the vacuum, or the one chosen with the `model` o
 | <img src="https://raw.githubusercontent.com/juju35/ha-vacuum-map/main/images/roborock.png" alt="" width="16"> [Roborock](https://www.home-assistant.io/integrations/roborock/) (official) | Roborock vacuums with a map in the Roborock app (S, Q, Qrevo, Saros series…) |
 | <img src="https://raw.githubusercontent.com/juju35/ha-vacuum-map/main/images/irobot.png" alt="" width="16"> [Roomba+](https://github.com/johnnyh1975/ha_roomba_plus) (custom, 4.2.20 or newer) | iRobot Roomba and Braava robots with a room map in Roomba+ (j7, j9, i7, s9, Combo…) |
 
-With Roomba+, the rooms come from the outlines of its room map (`image.<robot>_rooms_map`, its `rooms` and `calibration_points` attributes), with the names and icons set in Roomba+, and the robot from its device tracker (`map_x_mm` / `map_y_mm`): the card draws them the same way, walls and 3D view included. Each room is numbered by its Roomba+ region id (for the `rooms` option), so its number stays the same when it is renamed. Vacuum Map follows every Roomba+ robot from its own setup, card open or not: the path is the positions the robot went through since the cleaning started (kept while Home Assistant runs, the last 5,000 points), the dock where it last stood docked (unknown after a restart until it docks again). While Roomba+ has no calibration (alignment pending), the last one seen keeps the map in the same orientation. Roomba+ shows one map, so the `map` option does not apply; it gives no no-go zones, virtual walls or obstacles. Nothing more is read from the robot or the cloud.
+With Roomba+, the rooms come from the outlines of its room map (`image.<robot>_rooms_map`, its `rooms` and `calibration_points` attributes), with the names and icons set in Roomba+, and the robot from its device tracker (`map_x_mm` / `map_y_mm`): the card draws them the same way, walls and 3D view included. Each room is numbered by its Roomba+ region id (the `region_id` of each room in the `rooms` attribute, for the `rooms` option) when every room has a distinct one, otherwise by its order: its number stays the same when it is renamed. Vacuum Map follows every Roomba+ robot from its own setup, card open or not: the path is the positions the robot went through since its mission started (kept while Home Assistant runs, the last 5,000 points), the dock where it last stood docked (unknown after a restart until it docks again). While Roomba+ aligns its map again, the card keeps the last map drawn; rooms given without calibration points use the last calibration seen. A room map more than 50 m across is not drawn (logged once). Roomba+ shows one map, so the `map` option does not apply; it gives no no-go zones, virtual walls or obstacles. Nothing more is read from the robot or the cloud.
 
 ## Features
 
 - **Vector map**: the outline of each room, the floor and the walls are traced from the map and simplified, so the edges are clean at any size
 - **Room names and icons**: the names of the Roborock app (or of Roomba+, with its icons), with an icon guessed from the name (bedroom, kitchen, bathroom…, in many languages); name, icon and color can be changed per room
-- **Live robot**: between two map updates (about every 30 s while cleaning), the robot travels the new part of its path instead of jumping, and the path grows behind it
+- **Live robot**: between two map updates (Roborock, about every 30 s while cleaning; with Roomba+ at each update of its tracker), the robot travels the new part of its path instead of jumping, and the path grows behind it
 - The room being cleaned stands out, the others are dimmed
-- Dock, no-go and no-mop zones, virtual walls and, optionally, obstacles
+- Dock, no-go and no-mop zones, virtual walls and, optionally, obstacles (Roborock; Roomba+ gives the dock only, as the place the robot last docked)
 - Names too wide for a small room show the icon alone (the name stays as a tooltip)
 - **3D view**: walls raised from the map, floors in their colors, the robot moving on its path; drag to turn around, right-drag, shift-drag or two fingers to move the map, pinch or wheel to zoom, double-click to come back to the default view (three.js, loaded only for the 3D view)
 - **Saved 3D view**: the save button (bottom right of the 3D view) keeps the current rotation, tilt, zoom and position on this device, restored at every load — handy for a wall tablet; the reset button forgets it. `camera_3d` sets a default view for every device
@@ -118,12 +118,12 @@ entity: vacuum.saros_20
 |---|---|---|
 | `entity` | — | The Roborock or Roomba+ vacuum (required) |
 | `title` | vacuum name | Card title |
-| `map` | selected map | Map number, for a vacuum with several floors |
+| `map` | selected map | Map number, for a Roborock vacuum with several floors (Roomba+ shows one map) |
 | `rotation` | `0` | `0`, `90`, `180` or `270` degrees |
 | `show_labels` | `true` | Room names and icons |
 | `show_path` | `true` | Path of the current or last cleaning |
-| `show_zones` | `true` | No-go and no-mop zones, virtual walls |
-| `show_obstacles` | `false` | Obstacles seen by the vacuum |
+| `show_zones` | `true` | No-go and no-mop zones, virtual walls (Roborock) |
+| `show_obstacles` | `false` | Obstacles seen by the vacuum (Roborock) |
 | `view` | `2d` | `2d` or `3d`: the view shown when the card opens |
 | `show_view_toggle` | `true` | **2D / 3D** button on the map |
 | `show_camera_buttons` | `true` | **Save view** / **Reset view** buttons on the 3D view: the view saved is kept in this browser, per vacuum and map, and wins over `camera_3d` |
@@ -131,9 +131,9 @@ entity: vacuum.saros_20
 | `show_fullscreen` | `true` | Full screen button (top left of the map with the illustrated header, in the header otherwise) |
 | `illustration` | `true` | Animated illustrated header: the vacuum (with its dock when it has one) in a living room, its state shown by the icon color and the picture; `false` keeps the classic header |
 | `illustration_theme` | auto | `day` or `night`; `auto` (default) follows the Home Assistant theme: night with a dark theme, day with a light theme |
-| `model` | `auto` | Robot drawn in the header: `auto` (from the model of the vacuum's device) or a Roborock model id or an iRobot SKU to draw that model, e.g. `roborock.vacuum.a75` (Qrevo), `roborock.vacuum.a143` (Saros 10R), `c975020` (Roomba Combo j9+) — the visual editor lists the Roborock and iRobot models by name |
+| `model` | `auto` | Robot drawn in the header: `auto` (from the model of the vacuum's device) or a Roborock model id or an iRobot SKU to draw that model, e.g. `roborock.vacuum.a75` (Qrevo), `roborock.vacuum.a143` (Saros 10R), `c975020` (Roomba Combo j9+) — the visual editor lists the Roborock and iRobot models by name; any iRobot SKU works in YAML, other values are ignored |
 | `max_height` | `70vh` | Maximum height of the map (CSS length) |
-| `rooms` | — | Per room, by number or by name: `name`, `icon`, `color`, `hidden` (hides the label) |
+| `rooms` | — | Per room, by number (Roborock segment id, Roomba+ region id) or by name: `name`, `icon` (replaces the Roomba+ icon), `color`, `hidden` (hides the label); a room renamed here gets an icon guessed from its new name unless `icon` is set |
 | `embedded` | `false` | The map alone, without card background nor header, for a card that shows it inside its own |
 
 ```yaml
@@ -155,7 +155,7 @@ rooms:
 
 ### In ha-vacuum-card
 
-[ha-vacuum-card](https://github.com/juju35/ha-vacuum-card) draws this map in its map section instead of the map picture (Roborock robots, and Roomba+ robots from ha-vacuum-card 2.24.0), as soon as Vacuum Map is installed: nothing to configure.
+[ha-vacuum-card](https://github.com/juju35/ha-vacuum-card) draws this map in its map section instead of the map picture (Roborock robots, and Roomba+ robots with ha-vacuum-card 2.24.0 or later), as soon as Vacuum Map is installed: nothing to configure. Vacuum Map tells it which integrations it draws (the `platforms` of its element), so an older Vacuum Map leaves a Roomba+ robot's picture in place.
 
 ## How it works
 
@@ -163,7 +163,7 @@ The official Roborock integration downloads the map of each vacuum and refreshes
 
 With Roomba+, there is no map image to read: Roomba+ already gives the outline of each room in millimetres and three calibration points on its room map. Vacuum Map draws those outlines on a grid of the same scale (50 mm a pixel), in the orientation of Roomba+'s picture, and traces them the same way (walls as a band around the rooms), so the card cannot tell the two apart. The robot comes from the device tracker's `map_x_mm` / `map_y_mm`, sent to the card at each change; the path is kept by the integration from the positions the robot goes through while it cleans.
 
-To report a rendering issue, attach the diagnostics of the integration (**Settings → Devices & services → Vacuum Map → ⋮ → Download diagnostics**): they hold the raw map, which reproduces the rendering exactly. The raw map is a floor plan of your home: share it only if you are fine with that.
+To report a rendering issue, attach the diagnostics of the integration (**Settings → Devices & services → Vacuum Map → ⋮ → Download diagnostics**): they hold the raw Roborock map, which reproduces the rendering exactly, and for each Roomba+ robot the room outlines and calibration points of its room map (no room names). Both are a floor plan of your home: share them only if you are fine with that.
 
 ## Development
 

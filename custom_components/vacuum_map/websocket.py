@@ -144,8 +144,10 @@ def _register_end(
     msg: dict[str, Any],
     state: dict[str, Any],
     remove_listener: Any,
+    platform: str = "roborock",
 ) -> None:
-    """Close the subscription with the card, or tell the card to subscribe again when the integration unloads."""
+    """Close the subscription with the card, or tell the card to subscribe again when the integration it follows (or
+    this one) unloads, or when the entities it follows change."""
     subscriptions: set = hass.data[DOMAIN][DATA_SUBSCRIPTIONS]
 
     @callback
@@ -161,6 +163,8 @@ def _register_end(
         _close()
         connection.send_message(websocket_api.event_message(msg["id"], {"reset": True}))
 
+    _end.platform = platform  # type: ignore[attr-defined]
+    _end.entity_id = msg["entity_id"]  # type: ignore[attr-defined]
     subscriptions.add(_end)
     connection.subscriptions[msg["id"]] = _close
     connection.send_result(msg["id"])
@@ -172,17 +176,23 @@ async def _async_subscribe_roomba(
     """A Roomba+ robot: the rooms of its room map, the robot from its tracker, sent again when either changes."""
     follower: RoombaFollower = hass.data[DOMAIN][DATA_ROOMBA]
     follower.follow(ref.vacuum, ref.tracker)
-    state: dict[str, Any] = {"geometry": None, "busy": False, "again": False}
+    state: dict[str, Any] = {"geometry": None, "busy": False, "again": False, "attributes": None, "source": None}
 
     async def _async_send_once() -> None:
         image = hass.states.get(ref.rooms_map)
-        # Read in the event loop into plain tuples: the executor never sees the state's own objects
-        if image is None or (source := read_source(image.attributes)) is None:
+        if image is None:
+            return
+        # Read in the event loop into plain tuples (the executor never sees the state's own objects), once per new
+        # attributes: a state's attributes are replaced, never changed in place, when the room map changes
+        if image.attributes is not state["attributes"]:
+            state["attributes"], state["source"] = image.attributes, read_source(image.attributes)
+        if (source := state["source"]) is None:
             return  # no room map yet, or unavailable: the card keeps what it has
         result = await follower.async_map(ref.vacuum, source)
         if result is None or state.get("closed"):
             return
         grid, payload = result
+        follower.catch_up(ref.vacuum)
         event: dict[str, Any] = {"map": 0, "live": roomba_live_payload(hass, ref, grid, follower)}
         if payload["id"] != state["geometry"]:
             event["geometry"] = payload
@@ -197,5 +207,5 @@ async def _async_subscribe_roomba(
 
     watched = [ref.rooms_map, ref.vacuum] + ([ref.tracker] if ref.tracker else [])
     remove = async_track_state_change_event(hass, watched, _on_change)
-    _register_end(hass, connection, msg, state, remove)
+    _register_end(hass, connection, msg, state, remove, platform="roomba_plus")
     await _async_push()

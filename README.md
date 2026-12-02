@@ -11,7 +11,8 @@
 <p align="center"><img src="https://raw.githubusercontent.com/juju35/ha-vacuum-map/main/custom_components/vacuum_map/brand/icon.png" alt="Vacuum Map" width="120"></p>
 
 <p align="center">
-  <a href="https://www.roborock.com/"><img src="https://raw.githubusercontent.com/juju35/ha-vacuum-map/main/images/roborock.png" alt="Roborock" width="64"></a>
+  <a href="https://www.roborock.com/"><img src="https://raw.githubusercontent.com/juju35/ha-vacuum-map/main/images/roborock.png" alt="Roborock" width="64"></a>&nbsp;&nbsp;
+  <a href="https://www.irobot.com/"><img src="https://raw.githubusercontent.com/juju35/ha-vacuum-map/main/images/irobot.png" alt="iRobot" width="64"></a>
 </p>
 
 Home Assistant integration and Lovelace card that draw a **clean, live map of your Roborock vacuum**: rooms with their name and an icon, walls and doors, the dock, no-go zones, and the robot travelling its path in real time — instead of the pixelated map image.
@@ -48,7 +49,7 @@ The header follows the model of the vacuum, or the one chosen with the `model` o
 | Integration | Vacuums |
 |---|---|
 | <img src="https://raw.githubusercontent.com/juju35/ha-vacuum-map/main/images/roborock.png" alt="" width="16"> [Roborock](https://www.home-assistant.io/integrations/roborock/) (official) | Roborock vacuums with a map in the Roborock app (S, Q, Qrevo, Saros series…) |
-| [Roomba+](https://github.com/johnnyh1975/ha_roomba_plus) (custom, 4.2.20 or newer) | iRobot Roomba and Braava robots with a room map in Roomba+ (j7, j9, i7, s9, Combo…) |
+| <img src="https://raw.githubusercontent.com/juju35/ha-vacuum-map/main/images/irobot.png" alt="" width="16"> [Roomba+](https://github.com/johnnyh1975/ha_roomba_plus) (custom, 4.2.20 or newer) | iRobot Roomba and Braava robots with a room map in Roomba+ (j7, j9, i7, s9, Combo…) |
 
 With Roomba+, the rooms come from the outlines of its room map (`image.<robot>_rooms_map`, its `rooms` and `calibration_points` attributes), with the names and icons set in Roomba+, and the robot from its device tracker (`map_x_mm` / `map_y_mm`): the card draws them the same way, walls and 3D view included. Its path is the positions the robot went through since the cleaning started (kept while Home Assistant runs), its dock where it last stood docked; Roomba+ gives no no-go zones, virtual walls or obstacles. Nothing more is read from the robot or the cloud.
 

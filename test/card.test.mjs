@@ -14,8 +14,8 @@ const context = {
 };
 context.window = context;
 vm.createContext(context);
-vm.runInContext(`${source}\nthis.api = { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, vmModelDevice, vmCameraView };`, context);
-const { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, vmModelDevice, vmCameraView } = context.api;
+vm.runInContext(`${source}\nthis.api = { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, VM_IROBOT_MODELS, vmModelDevice, vmCameraView };`, context);
+const { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, VM_IROBOT_MODELS, vmModelDevice, vmCameraView } = context.api;
 
 test('elements and card picker entry are defined once', () => {
   assert.ok(defined['vacuum-map-card']);
@@ -167,4 +167,19 @@ test('3D camera views: start view by default, values rounded and kept in range',
   assert.deepEqual(view({ rotation: 200, tilt: 90, zoom: 9, pan_x: -2, pan_y: '0.12345' }), { rotation: -160, tilt: 77, zoom: 4, pan_x: -0.6, pan_y: 0.123 });
   assert.deepEqual(view({ rotation: 'x', tilt: '', zoom: null }), { rotation: 0, tilt: 47, zoom: 1, pan_x: 0, pan_y: 0 });
   assert.equal(vmCameraView({ rotation: -190 }).rotation, 170);
+});
+
+test('iRobot pictures: Roomba+ devices and the iRobot models of the model option', () => {
+  // Roomba+ names its device after the robot: a Combo j9+ is drawn with its Clean Base and front camera
+  const svg = vmAutoSvg({ kind: 'robot', platform: 'roomba_plus', model: 'Roomba Combo j9+', name: 'Roomba Combo j9+', dock: {} });
+  assert.match(svg, /stroke="#6fa8ff"/, 'front camera of the j series');
+  assert.match(svg, /viewBox="0 0 160 160"/, 'drawn with its Clean Base');
+  assert.ok(VM_IROBOT_MODELS.some((o) => o.value === 'c975020' && o.label === 'iRobot Roomba Combo j9+'));
+  assert.match(vmAutoSvg(vmModelDevice('c975020')), /stroke="#6fa8ff"/);
+  // A Braava is drawn at its own size, smaller than a Roomba, as in ha-vacuum-card (the 240 smaller still)
+  const m6 = vmAutoSvg({ kind: 'robot', platform: 'roomba_plus', name: 'Braava jet m6', dock: {} });
+  const b240 = vmAutoSvg({ kind: 'robot', platform: 'braava_240_ble', name: 'Kitchen', dock: {} });
+  const width = (svg) => Number(/<rect x="[^"]+" y="[^"]+" width="([^"]+)"/.exec(svg)[1]);
+  assert.ok(width(b240) < width(m6));
+  assert.deepEqual([...VM_IROBOT_MODELS.map((o) => o.label)], [...VM_IROBOT_MODELS.map((o) => o.label)].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })));
 });

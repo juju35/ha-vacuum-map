@@ -1,5 +1,5 @@
 """Render the card with the demo apartment (scripts/demo_map.py), light and dark, into screenshots/: the map stills,
-a gallery of the header with a few Roborock models, and the header animations as GIFs (needs ffmpeg on PATH).
+a gallery of the header with a few Roborock and iRobot models, and the header animations as GIFs (needs ffmpeg on PATH).
 
 pip install -r requirements_test.txt playwright && playwright install chromium && npm install --no-save @mdi/js
 python scripts/screenshots.py
@@ -41,13 +41,14 @@ def _icons() -> str:
     return subprocess.run(["node", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True).stdout
 
 
-# Header gallery: a few Roborock models (`model` option), docked and out cleaning
+# Header gallery: a few Roborock and iRobot models (`model` option), docked and out cleaning
 GALLERY = [
     {"title": "S8 MaxV Ultra", "model": "roborock.vacuum.a97", "state": "docked"},
     {"title": "Qrevo", "model": "roborock.vacuum.a75", "state": "docked"},
     {"title": "Saros 10R", "model": "roborock.vacuum.a143", "state": "cleaning"},
     {"title": "Q7 Max", "model": "roborock.vacuum.a38", "state": "cleaning"},
     {"title": "F25 Ultra", "model": "roborock.wdv.a194", "state": "docked"},
+    {"title": "Roomba Combo j9+", "model": "c975020", "state": "docked"},
 ]
 # Animated header states: one GIF each, light and dark (file, card)
 GIFS = [

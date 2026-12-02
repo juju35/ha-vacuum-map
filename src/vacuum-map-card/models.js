@@ -166,6 +166,12 @@ export const VM_ROBOROCK_MODELS = Object.entries(VM_MODEL_NAMES)
   .filter(([value, name], i, all) => vmBrandOf(value) === 'roborock' && all.findIndex(([, n]) => n === name) === i)
   .map(([value, name]) => ({ value, label: `Roborock ${name}` }))
   .sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
+// iRobot models offered by the `model` option, by SKU (the European ones; any SKU works in YAML).
+export const VM_IROBOT_MODELS = VM_IROBOT_SKUS.map((value) => ({ value, label: `iRobot ${vmIrobotName(value)}` })).sort((a, b) =>
+  a.label.localeCompare(b.label, "en", { numeric: true })
+);
+// Integrations of iRobot robots, whatever the model they report: the core one, Roomba+, the Braava 240 over Bluetooth.
+export const VM_IROBOT_PLATFORMS = new Set(["roomba", "roomba_plus", "braava_240_ble"]);
 // Device of a chosen model, drawn like an automatic picture (without the dock the integration reports).
 export const vmModelDevice = (model) => ({ kind: /\.(wdv|wetdryvac)\./.test(model) ? 'wetdry' : 'robot', model, dock: {} });
 // Name the picture is drawn from: the device name and the commercial name of its model.
@@ -181,8 +187,10 @@ export const vmAutoSvg = (dev, activity = null, white = undefined) => {
   if (dev.kind === "wetdry") return vmWetdrySvg({ white: white ?? !/dyad/i.test(name), activity });
   if (dev.kind !== "robot") return null;
   if (vmBrandOf(dev.model) === "dyson" || dev.platform === "dyson_local") return vmDysonSvg({ visnav: /vis nav/i.test(name), white, activity });
-  if (vmBrandOf(dev.model) === "irobot" || dev.platform === "roomba") {
-    const braava = /braava|\bm6\b/i.test(name);
+  if (vmBrandOf(dev.model) === "irobot" || VM_IROBOT_PLATFORMS.has(dev.platform)) {
+    // braava_240_ble only sets up the Braava 240, whatever its device name.
+    const b240 = dev.platform === "braava_240_ble";
+    const braava = b240 || /braava|\bm6\b/i.test(name);
     return vmRoombaSvg({
       shape: braava ? "square" : /\bs9/i.test(name) ? "d" : "round",
       camera: /\bj\d/i.test(name),
@@ -190,6 +198,7 @@ export const vmAutoSvg = (dev, activity = null, white = undefined) => {
       white: white ?? braava,
       base: /\+|clean base/i.test(name),
       combo: /combo/i.test(name),
+      small: b240 || (braava && /\b240\b/.test(name)),
       activity,
     });
   }

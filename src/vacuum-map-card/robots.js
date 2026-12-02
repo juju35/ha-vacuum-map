@@ -187,16 +187,24 @@ export const vmRoombaShape = (cx, cy, r, col, { shape = "round", camera = false,
   if (camera) s += `<circle cx="${cx}" cy="${cy + ry + h * 0.5}" r="${h * 0.26}" fill="${col.lens}" stroke="#6fa8ff" stroke-width="${h * 0.07}"/>`;
   return s;
 };
-export const vmRoombaSvg = ({ shape = "round", camera = false, silver = false, white = false, base = false, combo = false, activity = null } = {}) => {
+// Braava jet sizes (radius of vmRoombaShape), smaller than a Roomba (r 72, ≈ 34 cm): the m6 is ≈ 27 cm, the 240 ≈ 18 cm.
+export const VM_BRAAVA_R = { m6: 46, small: 38 };
+export const vmRoombaSvg = ({ shape = "round", camera = false, silver = false, white = false, base = false, combo = false, small = false, activity = null } = {}) => {
   const col = VM_ROBOT_COLORS[white ? "white" : "dark"];
   const braava = shape === "square";
   const cleaning = ["vacuum", "mop", "vacmop"].includes(activity);
   if (!base || cleaning) {
     // What it cleans comes from the robot: a Braava mops, a Combo vacuums and mops, a Roomba vacuums.
     const act = cleaning ? (braava ? "mop" : combo ? "vacmop" : "vacuum") : null;
+    if (braava) {
+      // Drawn in the Roomba's floor box (same scale in the illustrated header), smaller, at its right end, its
+      // shadow on the floor line.
+      const r = VM_BRAAVA_R[small ? "small" : "m6"];
+      return vmOnFloor(vmRoombaShape(150 - r * 0.88, 88 - r * 0.82, r, col, { shape }), act);
+    }
     let robot = vmRoombaShape(80, 50, 72, col, { shape, camera, silver });
-    if ((act === "vacuum" || act === "vacmop") && !braava) robot += vmBrush(128, 76, 11);
-    return vmOnFloor(robot, act, braava ? [15, 17, 145, 100] : undefined);
+    if (act === "vacuum" || act === "vacmop") robot += vmBrush(128, 76, 11);
+    return vmOnFloor(robot, act);
   }
   // Clean Base: a slim tower (wider for the Combo, its water tank on the side), the robot docked in front.
   const w = combo ? 64 : 50, x = 80 - w / 2;

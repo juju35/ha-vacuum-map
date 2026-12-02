@@ -4,6 +4,7 @@
 
 ### Features
 - **Roomba+ support** ([#29](https://github.com/juju35/ha-vacuum-map/issues/29)): iRobot Roomba and Braava robots of the [Roomba+](https://github.com/johnnyh1975/ha_roomba_plus) custom integration (4.2.20 or newer). The rooms are drawn from the outlines of its room map (`rooms` and `calibration_points` of `image.<robot>_rooms_map`) on the same 50 mm grid as a Roborock map, so the card shows the same rooms, walls, labels and 3D view, with the names and icons set in Roomba+. The robot comes from its device tracker (`map_x_mm` / `map_y_mm`), the room it is in from the outlines, its path from the positions it went through since the cleaning started, and its dock from where it last stood docked. The integration can now be set up with Roomba+ alone; its diagnostics include each Roomba+ robot's outlines and calibration.
+- Illustrated header: Roomba+ robots get the iRobot pictures of ha-vacuum-card (Roomba round, D-shaped s series, j series camera, Clean Base for the « + » models, Combo, Braava jet drawn at its own size — the 240 smaller still), and the `model` option and the visual editor offer the iRobot models by name, as in ha-vacuum-card (`c975020` → Roomba Combo j9+).
 
 ## 1.7.0 - 2026-11-28
 

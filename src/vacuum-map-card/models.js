@@ -1,7 +1,7 @@
 // iRobot (roomba integration): the model is the robot's SKU — series letter, three digits, three digits of region
 // (020 Europe, 840 / 820 America…): R980020 → Roomba 980, i755020 → Roomba i7+ (5 or 7 as second digit: with its
 // Clean Base), c975020 → Roomba Combo j9+, m611020 → Braava jet m6. null when the model is not an iRobot SKU.
-import { vmDysonSvg, vmRobotSvg, vmRoombaSvg, vmWetdrySvg } from "./robots.js";
+import { vmDysonSvg, vmRobotSvg, vmRoombaSvg } from "./robots.js";
 
 export const vmIrobotName = (model) => {
   const m = /^([reijscm])(\d)(\d)(\d)\d{3}$/.exec(String(model || "").toLowerCase());
@@ -110,11 +110,6 @@ export const VM_MODEL_NAMES = {
   "roborock.vacuum.a288": "Saros 20",
   "roborock.vacuum.a279": "Saros 20 Sonic",
   "roborock.vacuum.a307": "Saros 20 Flow",
-  "roborock.wetdryvac.a56": "Dyad Pro",
-  "roborock.wetdryvac.a83": "Dyad Pro Combo",
-  "roborock.wetdryvac.a107": "Dyad Air",
-  "roborock.wdv.a194": "F25 Ultra",
-  "roborock.wetdryvac.a01": "Dyad",
   "dreame.vacuum.p2008": "F9",
   "dreame.vacuum.p2009": "D9",
   "dreame.vacuum.p2028": "Z10 Pro",
@@ -173,7 +168,7 @@ export const VM_IROBOT_MODELS = VM_IROBOT_SKUS.map((value) => ({ value, label: `
 // Integrations of iRobot robots, whatever the model they report: the core one, Roomba+, the Braava 240 over Bluetooth.
 export const VM_IROBOT_PLATFORMS = new Set(["roomba", "roomba_plus", "braava_240_ble"]);
 // Device of a chosen model, drawn like an automatic picture (without the dock the integration reports).
-export const vmModelDevice = (model) => ({ kind: /\.(wdv|wetdryvac)\./.test(model) ? 'wetdry' : 'robot', model, dock: {} });
+export const vmModelDevice = (model) => ({ kind: 'robot', model, dock: {} });
 // Name the picture is drawn from: the device name and the commercial name of its model.
 export const vmModelName = (dev) => {
   const m = String(dev.model || "").toLowerCase();
@@ -181,10 +176,9 @@ export const vmModelName = (dev) => {
 };
 // Automatic picture: Saros robots, the E / C1 series and the Mi Essential / 1C have no LiDAR turret, the Q series
 // (Q5…Q10, Qrevo), the Mi / Xiaomi and the Dreame robots are white, the dock is drawn when the integration reports one (or the
-// model name implies it: Ultra, Plus / +, Saros, Qrevo, Omni, Self-Cleaning, G10 / G30); Dyad wet-dry vacuums are dark.
+// model name implies it: Ultra, Plus / +, Saros, Qrevo, Omni, Self-Cleaning, G10 / G30). The map is for robots: wet-dry vacuums (Dyad, F25) are not drawn.
 export const vmAutoSvg = (dev, activity = null, white = undefined) => {
   const name = vmModelName(dev);
-  if (dev.kind === "wetdry") return vmWetdrySvg({ white: white ?? !/dyad/i.test(name), activity });
   if (dev.kind !== "robot") return null;
   if (vmBrandOf(dev.model) === "dyson" || dev.platform === "dyson_local") return vmDysonSvg({ visnav: /vis nav/i.test(name), white, activity });
   if (vmBrandOf(dev.model) === "irobot" || VM_IROBOT_PLATFORMS.has(dev.platform)) {

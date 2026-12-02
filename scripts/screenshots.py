@@ -47,7 +47,6 @@ GALLERY = [
     {"title": "Qrevo", "model": "roborock.vacuum.a75", "state": "docked"},
     {"title": "Saros 10R", "model": "roborock.vacuum.a143", "state": "cleaning"},
     {"title": "Q7 Max", "model": "roborock.vacuum.a38", "state": "cleaning"},
-    {"title": "F25 Ultra", "model": "roborock.wdv.a194", "state": "docked"},
     {"title": "Roomba Combo j9+", "model": "c975020", "state": "docked"},
 ]
 # Animated header states: one GIF each, light and dark (file, card)
@@ -55,7 +54,6 @@ GIFS = [
     ("header-cleaning", {"state": "cleaning"}),
     ("header-returning", {"state": "returning"}),
     ("header-error", {"state": "error"}),
-    ("header-f25-cleaning", {"state": "cleaning", "model": "roborock.wdv.a194"}),
     # iRobot (Roomba+): the Combo vacuums and mops, slides back in front of its Clean Base; the Braava jet mops
     ("header-roomba-cleaning", {"state": "cleaning", "model": "c975020"}),
     ("header-roomba-returning", {"state": "returning", "model": "c975020"}),

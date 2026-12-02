@@ -95,11 +95,12 @@ test('illustrated header: night, activity, device picture', () => {
 
 test('model option: Roborock models, drawn like the device', () => {
   const values = VM_ROBOROCK_MODELS.map((o) => o.value);
-  assert.ok(values.includes('roborock.vacuum.a75') && values.includes('roborock.wdv.a194'));
+  assert.ok(values.includes('roborock.vacuum.a75'));
+  // Wet-dry vacuums (F25 Ultra, Dyad) have no map: not offered, not drawn
+  assert.ok(!values.some((v) => /\.(wdv|wetdryvac)\./.test(v)));
   assert.ok(VM_ROBOROCK_MODELS.every((o) => /^Roborock /.test(o.label)));
   assert.ok(!values.some((v) => /^(dreame|xiaomi|deebot)/.test(v) || v === 'rockrobo.vacuum.v1'));
   assert.equal(new Set(VM_ROBOROCK_MODELS.map((o) => o.label)).size, VM_ROBOROCK_MODELS.length);
-  assert.match(vmAutoSvg(vmModelDevice('roborock.wdv.a194'), null), /viewBox="0 0 100 200"/); // F25 Ultra: upright
   assert.match(vmAutoSvg(vmModelDevice('roborock.vacuum.a75'), null), /viewBox="0 0 160 160"/); // Qrevo: in its dock
   assert.match(vmAutoSvg(vmModelDevice('roborock.vacuum.a38'), null), /viewBox="0 0 160 104"/); // Q7 Max: no dock
 });

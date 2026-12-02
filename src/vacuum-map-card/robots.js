@@ -1,5 +1,5 @@
 // Roborock pictures: drawn illustrations, picked from the device name (robot with or without LiDAR turret,
-// with or without its dock, dark or white) or the wet-dry vacuum kind, and animated by what the device is doing
+// with or without its dock, dark or white), and animated by what the device is doing
 // (`activity`): vacuum, mop, vacmop (vacuum and mop), returning, washing (the mops), drying (the mops).
 export const VM_ROBOT_COLORS = {
   dark: { top: "#3a3d42", side: "#1f2124", rim: "#55595f", lens: "#0e0f11" },
@@ -115,8 +115,6 @@ export const vmRobotSvg = ({ turret = true, white = false, dock = true, activity
   if (activity === "drying") s += vmHeat(80, 108, 100);
   return vmSvgDoc(160, 160, s, defs, !!activity, VM_BASE_BOX);
 };
-// Upright wet-dry vacuum: floor head, body with the two water tanks, handle. Cleaning: it rocks back and forth
-// and its roller turns; washing / drying (self-cleaning on its base): bubbles / heat waves at the floor head.
 // Dyson 360 robot (Eye, Heurist, Vis Nav): a tall, narrow drum on two tank tracks with the 360° camera on top
 // (Vis Nav: wider and lower, purple band). Vacuuming: the robot sways, its tracks roll and dust is sucked in;
 // returning: it slides in from the side (it has no dock station to draw).
@@ -220,22 +218,4 @@ export const vmRoombaSvg = ({ shape = "round", camera = false, silver = false, w
   if (activity === "emptying") s += [0, 1, 2, 3, 4].map((i) => `<circle class="evac d${i}" cx="${78 + (i % 3) * 2}" cy="116" r="${2 + (i % 2) * 0.8}" fill="#c9ccd0"/>`).join("");
   s += `<g class="${activity === "returning" ? "home" : ""}">${vmRoombaShape(80, 122, 52, col, { shape, camera, silver })}</g>`;
   return vmSvgDoc(160, 160, s, "", activity === "returning" || activity === "emptying", VM_BASE_BOX);
-};
-export const vmWetdrySvg = ({ white = true, activity = null } = {}) => {
-  const [body, edge, accent] = white ? ["#f2f2f0", "#c9cac7", "#3a3d42"] : ["#4a4e54", "#26282c", "#9aa0a6"];
-  const cleaning = ["vacuum", "mop", "vacmop"].includes(activity);
-  let s = `<ellipse cx="50" cy="194" rx="40" ry="4" opacity=".22"/>`;
-  let v = `<path d="M12 178 Q12 168 22 168 H78 Q88 168 88 178 V186 Q88 192 82 192 H18 Q12 192 12 186 Z" fill="${body}" stroke="${edge}" stroke-width="1.5"/>`;
-  v += `<rect x="16" y="182" width="68" height="6" rx="3" fill="#3f8fd4" opacity=".7"/>`;
-  if (cleaning) v += `<line class="roll" x1="18" y1="185" x2="82" y2="185" stroke="#d6ecff" stroke-width="2" stroke-dasharray="4 8"/>`;
-  v += `<rect x="30" y="70" width="40" height="104" rx="14" fill="${body}" stroke="${edge}" stroke-width="1.5"/>`;
-  v += `<rect x="35" y="80" width="30" height="34" rx="6" fill="#9fc6e6" opacity=".75"/>`;
-  v += `<rect x="35" y="120" width="30" height="40" rx="6" fill="#8a8f96" opacity=".55"/>`;
-  v += `<rect x="47" y="14" width="6" height="58" rx="3" fill="${accent}"/>`;
-  v += `<path d="M38 6 Q50 -2 62 6 L60 22 Q50 18 40 22 Z" fill="${accent}"/>`;
-  v += `<rect x="45" y="26" width="10" height="12" rx="2" fill="#2fa3ff" opacity=".85"/>`;
-  s += cleaning ? `<g class="tilt">${v}</g>` : v;
-  if (activity === "washing") s += vmBubbles(50, 176, 70);
-  if (activity === "drying") s += vmHeat(50, 168, 60);
-  return vmSvgDoc(100, 200, s, "", !!activity, [10, 2, 90, 198]);
 };

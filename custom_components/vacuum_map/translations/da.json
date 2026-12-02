@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Tegner kortene over dine Roborock-robotter, læst fra Roborock-integrationen, i Vacuum Map-kortet. Intet at indtaste."
+        "description": "Tegner kortene over dine Roborock / Roomba+-robotter, læst fra Roborock / Roomba+-integrationen, i Vacuum Map-kortet. Intet at indtaste."
       }
     },
     "abort": {
-      "no_roborock": "Opsæt først Roborock-integrationen."
+      "no_roborock": "Opsæt først Roborock / Roomba+-integrationen."
     }
   },
   "options": {

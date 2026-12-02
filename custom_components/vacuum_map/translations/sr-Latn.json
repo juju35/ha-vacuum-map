@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Crta mape vaših Roborock usisivača, pročitane iz integracije Roborock, u kartici Vacuum Map. Ništa ne treba unositi."
+        "description": "Crta mape vaših Roborock / Roomba+ usisivača, pročitane iz integracije Roborock / Roomba+, u kartici Vacuum Map. Ništa ne treba unositi."
       }
     },
     "abort": {
-      "no_roborock": "Prvo podesite integraciju Roborock."
+      "no_roborock": "Prvo podesite integraciju Roborock / Roomba+."
     }
   },
   "options": {

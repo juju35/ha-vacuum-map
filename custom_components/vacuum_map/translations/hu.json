@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "A Roborock integrációból olvasott Roborock porszívó-térképeket rajzolja meg a Vacuum Map kártyán. Nincs mit megadni."
+        "description": "A Roborock / Roomba+ integrációból olvasott Roborock / Roomba+ porszívó-térképeket rajzolja meg a Vacuum Map kártyán. Nincs mit megadni."
       }
     },
     "abort": {
-      "no_roborock": "Előbb állítsa be a Roborock integrációt."
+      "no_roborock": "Előbb állítsa be a Roborock / Roomba+ integrációt."
     }
   },
   "options": {

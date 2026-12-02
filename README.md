@@ -48,6 +48,9 @@ The header follows the model of the vacuum, or the one chosen with the `model` o
 | Integration | Vacuums |
 |---|---|
 | <img src="https://raw.githubusercontent.com/juju35/ha-vacuum-map/main/images/roborock.png" alt="" width="16"> [Roborock](https://www.home-assistant.io/integrations/roborock/) (official) | Roborock vacuums with a map in the Roborock app (S, Q, Qrevo, Saros series…) |
+| [Roomba+](https://github.com/johnnyh1975/ha_roomba_plus) (custom, 4.2.20 or newer) | iRobot Roomba and Braava robots with a room map in Roomba+ (j7, j9, i7, s9, Combo…) |
+
+With Roomba+, the rooms come from the outlines of its room map (`image.<robot>_rooms_map`, its `rooms` and `calibration_points` attributes), with the names and icons set in Roomba+, and the robot from its device tracker (`map_x_mm` / `map_y_mm`): the card draws them the same way, walls and 3D view included. Its path is the positions the robot went through since the cleaning started (kept while Home Assistant runs), its dock where it last stood docked; Roomba+ gives no no-go zones, virtual walls or obstacles. Nothing more is read from the robot or the cloud.
 
 ## Features
 
@@ -70,7 +73,7 @@ The header follows the model of the vacuum, or the one chosen with the `model` o
 ## Prerequisites
 
 - Home Assistant 2025.12.1 or newer
-- The official **Roborock** integration set up, with the map of your vacuum available
+- The official **Roborock** integration set up, with the map of your vacuum available, or the **Roomba+** custom integration (4.2.20 or newer) with the room map of your robot
 
 ## Installation
 

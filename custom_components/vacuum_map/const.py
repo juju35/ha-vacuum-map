@@ -1,7 +1,7 @@
 """Constants for the Vacuum Map integration."""
 
 DOMAIN = "vacuum_map"
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 
 # The card, served by the integration and added to the dashboard resources
 CARD_URL = f"/{DOMAIN}/vacuum-map-card.js"
@@ -12,6 +12,7 @@ THREE_URL = f"/{DOMAIN}/vendor/three.min.js"
 DATA_CACHE = "cache"
 DATA_SUBSCRIPTIONS = "subscriptions"
 DATA_LIVE = "live"
+DATA_ROOMBA = "roomba"
 
 # Robot position and path while cleaning on the local network, in seconds (options)
 CONF_LIVE_INTERVAL = "live_interval"

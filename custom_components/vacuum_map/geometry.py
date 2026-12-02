@@ -1,4 +1,5 @@
-"""Vector geometry from a raw Roborock map: rooms, floor and walls as simplified polygons.
+"""Vector geometry from a raw Roborock map (or room outlines drawn on the same grid): rooms, floor and walls as
+simplified polygons.
 
 Pure Python, no Home Assistant import: everything here is CPU bound and runs in the executor.
 
@@ -58,9 +59,17 @@ class Grid:
     top: int
     labels: list[int]
     digest: str = ""
+    # Vacuum mm to grid pixels, (a, b, c, d, e, f): x = a·mm_x + b·mm_y + c, y = d·mm_x + e·mm_y + f, for a map that
+    # does not come from a Roborock image (Roomba+)
+    affine: tuple[float, ...] | None = None
+    # Drawn from clean outlines rather than what a vacuum saw: only the wall band is added
+    vector: bool = False
 
     def to_image(self, x_mm: float, y_mm: float) -> tuple[float, float]:
         """Vacuum coordinates (mm) to map image pixels (y down)."""
+        if self.affine is not None:
+            a, b, c, d, e, f = self.affine
+            return (a * x_mm + b * y_mm + c, d * x_mm + e * y_mm + f)
         return (x_mm / MM_PER_PIXEL - self.left, self.height - (y_mm / MM_PER_PIXEL - self.top))
 
 
@@ -365,6 +374,9 @@ def _wall_band(labels: list[int], width: int, height: int) -> None:
 def clean(grid: Grid) -> list[int]:
     """The labels as the card shows them: rooms without spots, walls as a band around them, nothing else."""
     labels = list(grid.labels)
+    if grid.vector:
+        _wall_band(labels, grid.width, grid.height)
+        return labels
     _fill_gaps(labels, grid.width, grid.height)
     _fill_islands(labels, grid.width, grid.height)
     _cut_protrusions(labels, grid.width, grid.height)
@@ -433,9 +445,9 @@ def _label_point(labels: list[int], width: int, label: int, cx: float, cy: float
     return (round(point[0], 1), round(point[1], 1))
 
 
-def geometry_payload(geometry: Geometry, names: dict[int, str]) -> dict[str, Any]:
-    """The static part: changes only when the map itself changes."""
-    return {
+def geometry_payload(geometry: Geometry, names: dict[int, str], icons: dict[int, str] | None = None) -> dict[str, Any]:
+    """The static part: changes only when the map itself changes. Icons when the integration gives them (Roomba+)."""
+    payload = {
         "id": geometry.digest,
         "size": [geometry.width, geometry.height],
         "rooms": [
@@ -451,3 +463,7 @@ def geometry_payload(geometry: Geometry, names: dict[int, str]) -> dict[str, Any
         "floor": geometry.floor,
         "walls": geometry.walls,
     }
+    for room in payload["rooms"]:
+        if icons and (icon := icons.get(room["id"])):
+            room["icon"] = icon
+    return payload

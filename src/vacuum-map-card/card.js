@@ -234,7 +234,8 @@ export class VacuumMapCard extends HTMLElement {
     const own = rooms[room.id] || rooms[String(room.id)] || rooms[room.name] || {};
     return {
       name: own.name || room.name,
-      icon: own.icon || vmRoomIcon(own.name || room.name),
+      // The integration's icon (Roomba+) unless renamed here, else one guessed from the name
+      icon: own.icon || (!own.name && room.icon) || vmRoomIcon(own.name || room.name),
       color: own.color || VM_PALETTE[index % VM_PALETTE.length],
       hidden: own.hidden === true,
     };

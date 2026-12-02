@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Nariše zemljevide vaših sesalnikov Roborock, prebrane iz integracije Roborock, v kartici Vacuum Map. Ničesar ni treba vnesti."
+        "description": "Nariše zemljevide vaših sesalnikov Roborock / Roomba+, prebrane iz integracije Roborock / Roomba+, v kartici Vacuum Map. Ničesar ni treba vnesti."
       }
     },
     "abort": {
-      "no_roborock": "Najprej nastavite integracijo Roborock."
+      "no_roborock": "Najprej nastavite integracijo Roborock / Roomba+."
     }
   },
   "options": {

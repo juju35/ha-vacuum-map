@@ -1,0 +1,183 @@
+"""Roomba+ robots: rooms drawn from the outlines of its room map, the robot and its path from its tracker."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.vacuum_map.const import DOMAIN
+from custom_components.vacuum_map.geometry import vectorize
+from custom_components.vacuum_map.roomba_plus import build_grid, calibration
+
+VACUUM = "vacuum.roomba"
+ROOMS_MAP = "image.roomba_rooms_map"
+TRACKER = "device_tracker.roomba"
+
+# Roomba+'s picture: 1 px = 20 mm, y up in the robot's frame, down in the picture
+CALIBRATION = [
+    {"vacuum": {"x": 0, "y": 0}, "map": {"x": 100, "y": 200}},
+    {"vacuum": {"x": 1000, "y": 0}, "map": {"x": 150, "y": 200}},
+    {"vacuum": {"x": 0, "y": 1000}, "map": {"x": 100, "y": 150}},
+]
+ROOMS = {
+    "Living room": {
+        "room_id": "living_room",
+        "region_id": "1",
+        "name": "Living room",
+        "outline": [[0, 0], [4000, 0], [4000, 3000], [0, 3000]],
+        "x": 2000,
+        "y": 1500,
+        "icon": "mdi:sofa",
+    },
+    "Kitchen": {
+        "room_id": "kitchen",
+        "region_id": "2",
+        "name": "Kitchen",
+        "outline": [[4000, 0], [6000, 0], [6000, 3000], [4000, 3000]],
+        "x": 5000,
+        "y": 1500,
+        "icon": "mdi:fridge",
+    },
+}
+
+
+def test_calibration_solves_the_three_points() -> None:
+    a, b, c, d, e, f = calibration(CALIBRATION)
+    assert (round(a, 6), round(b, 6), round(c, 6)) == (0.05, 0, 100)
+    assert (round(d, 6), round(e, 6), round(f, 6)) == (0, -0.05, 200)
+    assert calibration(CALIBRATION[:2]) is None
+    # Three points on a line place nothing
+    assert calibration([{"vacuum": {"x": i, "y": i}, "map": {"x": i, "y": i}} for i in range(3)]) is None
+
+
+def test_build_grid_draws_the_outlines_at_50_mm_a_pixel() -> None:
+    grid, names, icons = build_grid({"rooms": ROOMS, "calibration_points": CALIBRATION})
+    assert names == {1: "Living room", 2: "Kitchen"}
+    assert icons == {1: "mdi:sofa", 2: "mdi:fridge"}
+    # 6 m × 3 m at 50 mm a pixel, and 4 px around for the walls
+    assert (grid.width, grid.height) == (128, 68)
+    # The robot's frame is y up: 1 m right and 1 m up from the corner of the living room
+    assert grid.to_image(1000, 1000) == pytest.approx((24, 44))
+    geometry = vectorize(grid)
+    assert geometry.areas == {1: 12.0, 2: 6.0}
+    assert geometry.walls and set(geometry.rooms) == {1, 2}
+    assert geometry.centers[1] == (43.5, 33.5)
+
+
+def test_build_grid_without_calibration_or_rooms() -> None:
+    grid, _, _ = build_grid({"rooms": ROOMS})
+    # mm as they are, y up: same shape
+    assert (grid.width, grid.height) == (128, 68)
+    assert build_grid({"rooms": {}}) is None
+    assert build_grid({"rooms": {"x": {"outline": [[0, 0], [1, 1]]}}}) is None
+    # A broken attribute does not draw a huge map
+    huge = {"Big": {"outline": [[0, 0], [10**7, 0], [10**7, 10**7]]}}
+    assert build_grid({"rooms": huge}) is None
+
+
+@pytest.fixture
+def roomba(hass: HomeAssistant):
+    hass.config.components.add("roomba_plus")
+    entry = MockConfigEntry(domain="roomba_plus", title="Roomba")
+    entry.add_to_hass(hass)
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+    device = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, identifiers={("roomba_plus", "b1")})
+    registry = er.async_get(hass)
+    for domain, object_id in (("vacuum", "roomba"), ("image", "roomba_rooms_map"), ("device_tracker", "roomba")):
+        registry.async_get_or_create(
+            domain, "roomba_plus", f"b1_{object_id}", config_entry=entry, device_id=device.id, suggested_object_id=object_id
+        )
+    hass.states.async_set(VACUUM, "docked")
+    hass.states.async_set(ROOMS_MAP, "2026-12-02T10:00:00", {"rooms": ROOMS, "calibration_points": CALIBRATION})
+    hass.states.async_set(TRACKER, "home", {"map_x_mm": 200, "map_y_mm": 200})
+    yield entry
+    entry.mock_state(hass, ConfigEntryState.NOT_LOADED)
+
+
+@pytest.fixture
+async def setup(hass: HomeAssistant, roomba: MockConfigEntry) -> MockConfigEntry:
+    entry = MockConfigEntry(domain=DOMAIN, title="Vacuum Map")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def test_config_flow_with_roomba_plus(hass: HomeAssistant, roomba: MockConfigEntry) -> None:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert result["type"] == "form"
+
+
+async def test_maps(hass: HomeAssistant, hass_ws_client, setup: MockConfigEntry) -> None:
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": f"{DOMAIN}/maps", "entity_id": VACUUM})
+    msg = await client.receive_json()
+    assert msg["result"] == [{"map": 0, "name": "", "current": True}]
+
+
+async def _event(client) -> dict[str, Any]:
+    return (await client.receive_json())["event"]
+
+
+async def test_subscribe_rooms_robot_and_path(hass: HomeAssistant, hass_ws_client, setup: MockConfigEntry) -> None:
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 5, "type": f"{DOMAIN}/subscribe", "entity_id": VACUUM})
+    assert (await client.receive_json())["success"]
+    event = await _event(client)
+    geometry = event["geometry"]
+    assert [room["name"] for room in geometry["rooms"]] == ["Living room", "Kitchen"]
+    assert [room["icon"] for room in geometry["rooms"]] == ["mdi:sofa", "mdi:fridge"]
+    assert geometry["size"] == [128, 68]
+    live = event["live"]
+    # Docked at (200, 200) mm: the robot is there, and so is the dock
+    assert live["robot"] == {"x": 8.0, "y": 60.0}
+    assert live["charger"] == {"x": 8.0, "y": 60.0}
+    assert live["room"] == 1
+    assert live["path"] == []
+
+    # It starts cleaning and moves to the kitchen: the path follows, the geometry is not sent again
+    hass.states.async_set(VACUUM, "cleaning")
+    await _event(client)
+    hass.states.async_set(TRACKER, "not_home", {"map_x_mm": 5000, "map_y_mm": 1000})
+    event = await _event(client)
+    assert "geometry" not in event
+    assert event["live"]["room"] == 2
+    assert event["live"]["path"] == [[8.0, 60.0, 104.0, 44.0]]
+    assert event["live"]["charger"] == {"x": 8.0, "y": 60.0}
+
+    # A new room map: the geometry again
+    rooms = dict(ROOMS)
+    rooms.pop("Kitchen")
+    hass.states.async_set(ROOMS_MAP, "2026-12-02T11:00:00", {"rooms": rooms, "calibration_points": CALIBRATION})
+    event = await _event(client)
+    assert [room["name"] for room in event["geometry"]["rooms"]] == ["Living room"]
+
+
+async def test_new_cleaning_starts_a_new_path(hass: HomeAssistant, hass_ws_client, setup: MockConfigEntry) -> None:
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 5, "type": f"{DOMAIN}/subscribe", "entity_id": VACUUM})
+    await client.receive_json()
+    await _event(client)
+    hass.states.async_set(VACUUM, "cleaning")
+    hass.states.async_set(TRACKER, "not_home", {"map_x_mm": 1000, "map_y_mm": 1000})
+    hass.states.async_set(VACUUM, "docked")
+    hass.states.async_set(VACUUM, "cleaning")
+    await hass.async_block_till_done()
+    follower = hass.data[DOMAIN]["roomba"]
+    assert follower.path(VACUUM) == [1000.0, 1000.0]
+
+
+async def test_diagnostics(hass: HomeAssistant, setup: MockConfigEntry) -> None:
+    from custom_components.vacuum_map.diagnostics import async_get_config_entry_diagnostics
+
+    robot = (await async_get_config_entry_diagnostics(hass, setup))["roomba_plus"][0]
+    assert robot["size"] == [128, 68]
+    assert robot["rooms"] == {1: 1, 2: 1}
+    assert robot["has_tracker_position"] is True
+    assert len(robot["outlines"]) == 2

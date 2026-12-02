@@ -73,6 +73,8 @@ export class VacuumMapCardEditor extends HTMLElement {
       model: 'auto',
       view: '2d',
       ...this._config,
+      // The model ids of the list are lower case: an SKU written « R980020 » in YAML is shown selected too
+      ...(this._config.model ? { model: String(this._config.model).toLowerCase() } : {}),
       rotation: String(this._config.rotation ?? 0),
     };
   }

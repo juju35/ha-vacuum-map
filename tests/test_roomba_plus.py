@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
 from typing import Any
 
@@ -459,3 +460,103 @@ async def test_only_a_vacuum_is_a_roomba(hass: HomeAssistant, roomba: MockConfig
     assert roomba_for_entity(hass, VACUUM) is not None
     assert roomba_for_entity(hass, ROOMS_MAP) is None
     assert roomba_for_entity(hass, TRACKER) is None
+
+
+async def _add_mission_sensor(hass: HomeAssistant, roomba: MockConfigEntry) -> str:
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        "sensor",
+        "roomba_plus",
+        "b1_mission_start_time_2",
+        config_entry=roomba,
+        device_id=registry.async_get(VACUUM).device_id,
+        suggested_object_id="roomba_mission_start",
+        translation_key="mission_start_time",
+    )
+    hass.states.async_set("sensor.roomba_mission_start", "2026-12-02T08:00:00+00:00")
+    return "sensor.roomba_mission_start"
+
+
+async def test_an_open_card_keeps_the_mission_sensor(
+    hass: HomeAssistant, hass_ws_client, roomba: MockConfigEntry
+) -> None:
+    """A card opening follows the robot as the registry gives it: the mission sensor stays followed, the other cards
+    are not told to subscribe again."""
+    mission = await _add_mission_sensor(hass, roomba)
+    entry = MockConfigEntry(domain=DOMAIN, title="Vacuum Map")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    first, _ = await _subscribed(hass, hass_ws_client)
+    second = await hass_ws_client(hass)
+    await second.send_json({"id": 9, "type": f"{DOMAIN}/subscribe", "entity_id": VACUUM})
+    assert (await second.receive_json())["success"]
+    await second.receive_json()
+    follower = hass.data[DOMAIN]["roomba"]
+    for entity, state, attributes in (
+        (VACUUM, "cleaning", {}),
+        (TRACKER, "not_home", {"map_x_mm": 1000, "map_y_mm": 1000}),
+        (mission, "2026-12-02T10:00:00+00:00", {}),  # a new mission while the cards are open
+    ):
+        hass.states.async_set(entity, state, attributes)
+        await hass.async_block_till_done()
+    assert follower.path(VACUUM) == [1000.0, 1000.0]
+    for client in (first, second):
+        events = []
+        while True:
+            try:
+                events.append(await asyncio.wait_for(client.receive_json(), 0.2))
+            except TimeoutError:
+                break
+        assert {"reset": True} not in [e.get("event") for e in events]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_room_map_renamed_resubscribes_its_cards(
+    hass: HomeAssistant, hass_ws_client, setup: MockConfigEntry
+) -> None:
+    client, _ = await _subscribed(hass, hass_ws_client)
+    er.async_get(hass).async_update_entity(ROOMS_MAP, new_entity_id="image.roomba_plan")
+    await hass.async_block_till_done()
+    assert (await client.receive_json())["event"] == {"reset": True}
+
+
+async def test_a_removed_robot_ends_its_cards(hass: HomeAssistant, hass_ws_client, setup: MockConfigEntry) -> None:
+    client, _ = await _subscribed(hass, hass_ws_client)
+    er.async_get(hass).async_remove(VACUUM)
+    await hass.async_block_till_done()
+    assert (await client.receive_json())["event"] == {"reset": True}
+    follower = hass.data[DOMAIN]["roomba"]
+    assert VACUUM not in follower._maps
+
+
+async def test_unrelated_registry_changes_do_not_refresh(hass: HomeAssistant, setup: MockConfigEntry) -> None:
+    follower = hass.data[DOMAIN]["roomba"]
+    calls = []
+    follower.refresh = lambda: calls.append(1)  # type: ignore[method-assign]
+    registry = er.async_get(hass)
+    registry.async_get_or_create("sensor", "other", "x1", suggested_object_id="kitchen_temperature")
+    registry.async_update_entity("sensor.kitchen_temperature", name="Kitchen")  # not a change that matters
+    await hass.async_block_till_done()
+    assert calls == []
+
+
+async def test_two_cards_draw_the_map_once(hass: HomeAssistant, setup: MockConfigEntry) -> None:
+    from custom_components.vacuum_map import roomba_plus
+
+    follower = hass.data[DOMAIN]["roomba"]
+    source = roomba_plus.read_source({"rooms": ROOMS, "calibration_points": CALIBRATION})
+    built = []
+    original = roomba_plus.build_map
+
+    def counting(src):
+        built.append(1)
+        return original(src)
+
+    roomba_plus.build_map = counting
+    try:
+        first, second = await asyncio.gather(follower.async_map(VACUUM, source), follower.async_map(VACUUM, source))
+    finally:
+        roomba_plus.build_map = original
+    assert built == [1]
+    assert first is second

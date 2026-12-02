@@ -175,7 +175,8 @@ async def _async_subscribe_roomba(
 ) -> None:
     """A Roomba+ robot: the rooms of its room map, the robot from its tracker, sent again when either changes."""
     follower: RoombaFollower = hass.data[DOMAIN][DATA_ROOMBA]
-    follower.follow(ref.vacuum, ref.tracker)
+    # Followed from the registry (with its mission sensor and room map), never from what this card knows
+    follower.ensure(ref.vacuum)
     state: dict[str, Any] = {"geometry": None, "busy": False, "again": False, "attributes": None, "source": None}
 
     async def _async_send_once() -> None:

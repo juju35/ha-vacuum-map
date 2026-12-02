@@ -9,6 +9,7 @@ the card gets the same rooms, walls and live part whatever the vacuum.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import math
@@ -112,13 +113,14 @@ def roomba_for_entity(hass: HomeAssistant, entity_id: str) -> RoombaRef | None:
     return RoombaRef(entity_id, min(maps)[2], _tracker(entries))
 
 
-def roomba_vacuums(hass: HomeAssistant) -> dict[str, tuple[str | None, str | None]]:
-    """Every Roomba+ vacuum, its tracker and its mission start sensor, from the entity registry."""
+def roomba_vacuums(hass: HomeAssistant) -> dict[str, tuple[str | None, str | None, str | None]]:
+    """Every Roomba+ vacuum, its tracker, its mission start sensor and its room map, from the entity registry."""
     out = {}
     for entry in list(er.async_get(hass).entities.values()):
         if entry.platform == ROOMBA_PLUS and entry.domain == "vacuum" and entry.disabled_by is None:
             entries = _device_entries(hass, entry.entity_id)
-            out[entry.entity_id] = (_tracker(entries), _mission(entries))
+            ref = roomba_for_entity(hass, entry.entity_id)
+            out[entry.entity_id] = (_tracker(entries), _mission(entries), ref.rooms_map if ref else None)
     return out
 
 
@@ -323,6 +325,8 @@ class RoombaFollower:
         self._maps: dict[str, tuple[RoomsSource, tuple[Grid, dict[str, Any]] | None]] = {}
         self._calibrations: dict[str, tuple[float, ...]] = {}
         self._warned: set[str] = set()
+        # Per vacuum: the source being drawn and its result to come, awaited by every card that asks meanwhile
+        self._pending: dict[str, tuple[RoomsSource, asyncio.Future]] = {}
 
     def path(self, vacuum: str) -> list[float]:
         return self._paths.get(vacuum, [])
@@ -339,11 +343,17 @@ class RoombaFollower:
         @callback
         def _matters(event_data: Any) -> bool:
             entity_id = str(event_data.get("entity_id", ""))
-            if not entity_id.startswith(("vacuum.", "device_tracker.", "sensor.")):
+            if not entity_id.startswith(("vacuum.", "device_tracker.", "sensor.", "image.")):
                 return False
-            if event_data.get("action") in ("create", "remove"):
+            action = event_data.get("action")
+            if action == "update" and not FOLLOW_CHANGES & set(event_data.get("changes") or {}):
+                return False
+            # An entity of Roomba+, or one a robot is followed by (a removed entity is no longer in the registry)
+            followed = {e for watched in self._watched.values() for e in watched if e}
+            if entity_id in followed or event_data.get("old_entity_id") in followed:
                 return True
-            return bool(FOLLOW_CHANGES & set(event_data.get("changes") or {}))
+            entry = er.async_get(self._hass).async_get(entity_id)
+            return entry is not None and entry.platform == ROOMBA_PLUS
 
         @callback
         def _registry_updated(event: Event) -> None:
@@ -358,8 +368,14 @@ class RoombaFollower:
         vacuums = roomba_vacuums(self._hass)
         for vacuum in [v for v in self._watched if v not in vacuums]:
             self.forget(vacuum)
-        for vacuum, (tracker, mission) in vacuums.items():
-            self.follow(vacuum, tracker, mission)
+        for vacuum, (tracker, mission, rooms_map) in vacuums.items():
+            self.follow(vacuum, tracker, mission, rooms_map)
+
+    @callback
+    def ensure(self, vacuum: str) -> None:
+        """A card opened on a robot not followed yet (its integration loaded since): follow it, from the registry."""
+        if vacuum not in self._watched:
+            self.refresh()
 
     @callback
     def forget(self, vacuum: str) -> None:
@@ -369,12 +385,16 @@ class RoombaFollower:
         for store in (self._watched, self._paths, self._docks, self._missions, self._maps, self._calibrations):
             store.pop(vacuum, None)  # type: ignore[attr-defined]
         self._warned.discard(vacuum)
+        if self._on_entities_changed is not None:
+            self._on_entities_changed(vacuum)  # its cards subscribe again: to nothing if it is gone
 
     @callback
-    def follow(self, vacuum: str, tracker: str | None, mission: str | None = None) -> None:
-        """Listen to the vacuum, its tracker and its mission start; again when one of them changed (and the cards
-        following it are told, so that they follow the new entities too)."""
-        watched = (vacuum, tracker, mission)
+    def follow(
+        self, vacuum: str, tracker: str | None, mission: str | None = None, rooms_map: str | None = None
+    ) -> None:
+        """Listen to the vacuum, its tracker and its mission start; again when one of them or its room map changed (and
+        the cards following it are told, so that they follow the new entities too)."""
+        watched = (vacuum, tracker, mission, rooms_map)
         previous = self._watched.get(vacuum)
         if previous == watched:
             return
@@ -404,7 +424,7 @@ class RoombaFollower:
 
     @callback
     def _note(self, vacuum: str, event: Event | None) -> None:
-        _, tracker, mission = self._watched.get(vacuum, (vacuum, None, None))
+        _, tracker, mission, _ = self._watched.get(vacuum, (vacuum, None, None, None))
         state = self._hass.states.get(vacuum)
         status = state.state if state is not None else None
         path = self._paths.setdefault(vacuum, [])
@@ -442,7 +462,17 @@ class RoombaFollower:
         cached = self._maps.get(vacuum)
         if cached is not None and cached[0] == source:
             return cached[1]
-        result = await self._hass.async_add_executor_job(build_map, source)
+        pending = self._pending.get(vacuum)
+        if pending is None or pending[0] != source:
+            pending = (source, self._hass.async_add_executor_job(build_map, source))
+            self._pending[vacuum] = pending
+        try:
+            result = await pending[1]
+        finally:
+            if self._pending.get(vacuum) is pending:
+                del self._pending[vacuum]
+        if vacuum not in self._watched:
+            return result  # a robot no longer followed: nothing kept for it
         self._maps[vacuum] = (source, result)
         if result is None and vacuum not in self._warned:
             self._warned.add(vacuum)

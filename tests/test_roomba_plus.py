@@ -450,7 +450,15 @@ async def test_a_room_map_too_large_is_logged_once(
     await client.send_json({"id": 5, "type": f"{DOMAIN}/subscribe", "entity_id": VACUUM})
     assert (await client.receive_json())["success"]
     hass.states.async_set(TRACKER, "not_home", {"map_x_mm": 1000, "map_y_mm": 1000})
+    # The drawing runs in the executor: wait for it rather than for one turn of the loop
+    for _ in range(100):
+        await hass.async_block_till_done()
+        if "is not drawn" in caplog.text:
+            break
+        await asyncio.sleep(0.01)
+    hass.states.async_set(TRACKER, "not_home", {"map_x_mm": 2000, "map_y_mm": 1000})
     await hass.async_block_till_done()
+    await asyncio.sleep(0.05)
     assert caplog.text.count("is not drawn") == 1
 
 

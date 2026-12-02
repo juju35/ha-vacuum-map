@@ -56,6 +56,10 @@ GIFS = [
     ("header-returning", {"state": "returning"}),
     ("header-error", {"state": "error"}),
     ("header-f25-cleaning", {"state": "cleaning", "model": "roborock.wdv.a194"}),
+    # iRobot (Roomba+): the Combo vacuums and mops, slides back in front of its Clean Base; the Braava jet mops
+    ("header-roomba-cleaning", {"state": "cleaning", "model": "c975020"}),
+    ("header-roomba-returning", {"state": "returning", "model": "c975020"}),
+    ("header-braava-cleaning", {"state": "cleaning", "model": "m611020"}),
 ]
 
 # The robot pictures are SVG <img>: their CSS animations run in a document of their own, out of reach of

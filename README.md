@@ -1,5 +1,6 @@
 # ha-vacuum-map
 
+<!-- ha-marketplace:exclude-start -->
 [![Marketplace](https://img.shields.io/badge/Marketplace-Custom-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace/)
 [![Marketplace Validation](https://github.com/juju35/ha-vacuum-map/actions/workflows/hacs.yml/badge.svg)](https://github.com/juju35/ha-vacuum-map/actions/workflows/hacs.yml)
 [![Validate](https://github.com/juju35/ha-vacuum-map/actions/workflows/validate.yml/badge.svg)](https://github.com/juju35/ha-vacuum-map/actions/workflows/validate.yml)
@@ -7,6 +8,7 @@
 [![Release](https://img.shields.io/github/v/release/juju35/ha-vacuum-map)](https://github.com/juju35/ha-vacuum-map/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/juju35/ha-vacuum-map/blob/main/LICENSE)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/julienstep9)
+<!-- ha-marketplace:exclude-end -->
 
 <p align="center"><img src="https://raw.githubusercontent.com/juju35/ha-vacuum-map/main/custom_components/vacuum_map/brand/icon.png" alt="Vacuum Map" width="120"></p>
 
@@ -80,6 +82,7 @@ With Roomba+, the rooms come from the outlines of its room map (`image.<robot>_r
 
 ## Installation
 
+<!-- ha-marketplace:exclude-start -->
 ### Via the Marketplace (recommended)
 
 [![Add to the Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=juju35&repository=ha-vacuum-map&category=integration)
@@ -96,6 +99,7 @@ Or manually:
 1. Download `vacuum_map.zip` from the [latest release](https://github.com/juju35/ha-vacuum-map/releases/latest)
 2. Unzip it into `/config/custom_components/vacuum_map/`
 3. Restart Home Assistant
+<!-- ha-marketplace:exclude-end -->
 
 ### Removal
 

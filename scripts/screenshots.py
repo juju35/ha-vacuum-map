@@ -63,7 +63,8 @@ GIFS = [
 # The robot pictures are SVG <img>: their CSS animations run in a document of their own, out of reach of
 # getAnimations(). For the GIFs each one is redrawn inline in a shadow root of its own (its styles stay apart), so
 # that every animation can be paused and stepped: the GIF is the same whatever the machine's speed. Returns the
-# animations of the card's shadow root and of the pictures.
+# animations of the document and of every shadow root (the cards', the pictures', nested ones), each asked as a root:
+# a root's getAnimations() also lists those of ::before / ::after pseudo-elements, which an element's leaves out.
 INLINE = """() => {
   const cards = [...document.querySelectorAll('vacuum-map-card')].map((c) => c.shadowRoot);
   window.roots ||= [];
@@ -81,7 +82,13 @@ INLINE = """() => {
   window.roots = window.roots.filter((r) => r.host.isConnected);
   // A transition still running (the theme applied after the first paint) is ended at once: only the looping
   // animations are stepped, so that a still or a frame never catches one half-way.
-  const all = [...cards, ...window.roots].flatMap((r) => r.getAnimations());
+  const found = new Set();
+  const walk = (root) => {
+    for (const a of root.getAnimations()) found.add(a);
+    for (const el of root.querySelectorAll('*')) if (el.shadowRoot) walk(el.shadowRoot);
+  };
+  for (const r of [document, ...cards, ...window.roots]) walk(r);
+  const all = [...found];
   for (const a of all) if (a instanceof CSSTransition) a.finish();
   return all.filter((a) => !(a instanceof CSSTransition));
 }"""
@@ -141,9 +148,15 @@ async def _gif(browser, port: int, theme: str, name: str, card: dict, fps: int =
 
 async def _shoot(port: int) -> None:
     async with async_playwright() as p:
-        # WebGL without a GPU, for the 3D view
+        # WebGL without a GPU, for the 3D view; --disable-partial-raster: repaints redraw whole tiles, so
+        # anti-aliased edges never depend on earlier frames.
         browser = await p.chromium.launch(
-            args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
+            args=[
+                "--use-gl=angle",
+                "--use-angle=swiftshader",
+                "--enable-unsafe-swiftshader",
+                "--disable-partial-raster",
+            ]
         )
         shots = (
             ("light", "2d", "map.png"),

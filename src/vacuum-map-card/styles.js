@@ -71,22 +71,30 @@ ha-card { padding: 16px; overflow: hidden; container-type: inline-size; }
 .labels3d { pointer-events: none; overflow: hidden; }
 .map.is3d .three, .map.is3d .labels3d { display: block; }
 .map.is3d > svg, .map.is3d .labels { visibility: hidden; }
-.vt { position: absolute; top: 4px; right: 4px; z-index: 2; display: flex; padding: 2px; border-radius: 999px;
-  background: color-mix(in srgb, var(--card-background-color, #1c1c1c) 82%, transparent); }
+/* Floating tools over the map (ha-* charter): the card's face so they read over the map, the outline of the buttons;
+   the padding is 1 px less for the border, so they keep their size. The view picked gets an accent outline, no fill. */
+.vt { position: absolute; top: 4px; right: 4px; z-index: 2; display: flex; padding: 1px; border-radius: 999px;
+  background: color-mix(in srgb, var(--card-background-color, #1c1c1c) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary-text-color, #212121) 18%, transparent); }
 .vt button { border: none; background: none; font: inherit; font-size: 11px; font-weight: 500; padding: 3px 9px; border-radius: 999px;
   cursor: pointer; color: var(--secondary-text-color); }
-.vt button.on { color: var(--primary-text-color); background: color-mix(in srgb, var(--vm-accent) 24%, transparent); }
+.vt button.on { color: color-mix(in srgb, var(--vm-accent) 40%, var(--primary-text-color, #212121)); background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vm-accent) 60%, transparent); }
+.vt button:not(.on):hover { color: var(--primary-text-color); background: color-mix(in srgb, var(--vm-accent) 8%, transparent); }
 .vt button:focus-visible { outline: 2px solid var(--vm-accent); }
 .icon-btn { all: unset; flex: none; cursor: pointer; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
   color: var(--secondary-text-color); }
 .icon-btn ha-icon { --mdc-icon-size: 20px; }
 .icon-btn:hover { background: color-mix(in srgb, var(--secondary-text-color) 16%, transparent); color: var(--primary-text-color); }
 .icon-btn:focus-visible { outline: 2px solid var(--vm-accent); outline-offset: 1px; }
-.fs { position: absolute; top: 4px; left: 4px; z-index: 2; width: 28px; height: 28px;
-  background: color-mix(in srgb, var(--card-background-color, #1c1c1c) 82%, transparent); }
+.fs { position: absolute; top: 4px; left: 4px; z-index: 2; width: 28px; height: 28px; box-sizing: border-box;
+  background: color-mix(in srgb, var(--card-background-color, #1c1c1c) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary-text-color, #212121) 18%, transparent); }
+.fs:hover { background: color-mix(in srgb, var(--vm-accent) 8%, var(--card-background-color, #1c1c1c)); border-color: color-mix(in srgb, var(--vm-accent) 40%, transparent); }
 .fs ha-icon { --mdc-icon-size: 18px; }
-.cam { position: absolute; right: 4px; bottom: 4px; z-index: 2; display: none; gap: 2px; padding: 2px; border-radius: 999px;
-  background: color-mix(in srgb, var(--card-background-color, #1c1c1c) 82%, transparent); }
+.cam { position: absolute; right: 4px; bottom: 4px; z-index: 2; display: none; gap: 2px; padding: 1px; border-radius: 999px;
+  background: color-mix(in srgb, var(--card-background-color, #1c1c1c) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary-text-color, #212121) 18%, transparent); }
 .map.is3d .cam { display: flex; }
 .cam .icon-btn { width: 28px; height: 28px; }
 .cam ha-icon { --mdc-icon-size: 18px; }

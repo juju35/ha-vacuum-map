@@ -14,7 +14,7 @@ const context = {
 };
 context.window = context;
 vm.createContext(context);
-vm.runInContext(`${source}\nthis.api = { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, VM_IROBOT_MODELS, vmModelDevice, vmCameraView };`, context);
+vm.runInContext(`${source}\nthis.api = { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, VM_IROBOT_MODELS, vmModelDevice, vmCameraView, VM_FULL_STYLE, VM_STYLE, VM_BANNER_STYLE };`, context);
 const { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, VM_IROBOT_MODELS, vmModelDevice, vmCameraView } = context.api;
 
 test('elements and card picker entry are defined once', () => {
@@ -191,4 +191,16 @@ test('the card lists the integrations it draws a map of; any iRobot SKU draws it
   assert.deepEqual([...defined['vacuum-map-card'].platforms], ['roborock', 'roomba_plus']);
   // i755840 (Roomba i7+) is not offered by the editor but is a known SKU: its Clean Base is drawn
   assert.match(vmAutoSvg(vmModelDevice('i755840')), /viewBox="0 0 160 160"/);
+});
+
+test('charter: no filled button — the floating map tools keep the card face with an outline, the view picked an accent outline', () => {
+  const css = [context.api.VM_FULL_STYLE, context.api.VM_STYLE, context.api.VM_BANNER_STYLE].join('\n');
+  const rule = (sel) => css.match(new RegExp(`(?:^|[}\\s])${sel.replace(/[.()]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
+  const outline = /border: 1px solid color-mix\(in srgb, var\(--primary-text-color, #212121\) 18%, transparent\)/;
+  for (const sel of ['.vt', '.fs', '.cam']) assert.match(rule(sel), outline, sel);
+  assert.match(rule('.vt button.on'), /background: transparent;/);
+  assert.match(rule('.vt button.on'), /box-shadow: inset 0 0 0 1px color-mix\(in srgb, var\(--vm-accent\) 60%, transparent\)/);
+  assert.match(rule('.vt button'), /background: none;/);
+  assert.match(rule('.icon-btn'), /all: unset;/);
+  assert.doesNotMatch(rule('.icon-btn'), /background/);
 });

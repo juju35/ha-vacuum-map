@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.1 - 2026-12-12
+
+### Fixes
+- Card: the tools floating over the map (2D / 3D switch, full screen, saved camera views) follow the charter of the ha-* cards — the card's face with the thin outline of the buttons, and the view picked with an accent outline instead of a tinted fill.
+
 ## 1.8.0 - 2026-12-02
 
 ### Features

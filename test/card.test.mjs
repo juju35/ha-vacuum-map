@@ -133,6 +133,26 @@ test('status pill: after the whole title, else under the subtitle, else its dot;
   assert.doesNotMatch(source, /\[status, this\._geometry/);
 });
 
+test("the map's own rotation (the Dreame app's) unless the rotation option is set", () => {
+  const card = Object.create(defined['vacuum-map-card'].prototype);
+  card._geometry = { size: [20, 10], rotation: 90 };
+  card._config = {};
+  assert.deepEqual([...card._tp(2, 3)], [7, 2]);
+  card._config = { rotation: 0 };
+  assert.deepEqual([...card._tp(2, 3)], [2, 3]);
+  card._config = { rotation: '180' };
+  assert.deepEqual([...card._tp(2, 3)], [18, 7]);
+  card._geometry = { size: [20, 10] };
+  card._config = {};
+  assert.deepEqual([...card._tp(2, 3)], [2, 3]);
+});
+
+test('editor: an unset rotation is not written back as 0', () => {
+  const src = source.slice(source.indexOf('class VacuumMapCardEditor'));
+  assert.doesNotMatch(src, /rotation: String\(this\._config\.rotation \?\? 0\)/);
+  assert.match(src, /this\._config\.rotation != null \? \{ rotation: String\(this\._config\.rotation\) \}/);
+});
+
 test('room colours from the configuration are escaped in the labels', () => {
   const card = Object.create(defined['vacuum-map-card'].prototype);
   card._config = { show_labels: true, rooms: { 1: { name: 'Hall', color: 'red"><img src=x onerror=alert(1)>' } } };

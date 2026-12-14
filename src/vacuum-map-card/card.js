@@ -25,7 +25,6 @@ export class VacuumMapCard extends HTMLElement {
     const previous = this._config;
     this._hassDeps = null;
     this._config = {
-      rotation: 0,
       show_labels: true,
       show_path: true,
       show_zones: true,
@@ -181,9 +180,14 @@ export class VacuumMapCard extends HTMLElement {
 
   // ── geometry helpers ────────────────────────────────────────────────────
 
+  // The card's rotation (clockwise): the `rotation` option, else the one the map comes with (the Dreame app's).
+  _rotation() {
+    return Number(this._config.rotation ?? this._geometry?.rotation ?? 0);
+  }
+
   _tp(x, y) {
     const [w, h] = this._geometry.size;
-    switch (Number(this._config.rotation)) {
+    switch (this._rotation()) {
       case 90:
         return [h - y, x];
       case 180:

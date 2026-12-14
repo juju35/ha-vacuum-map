@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.10.1 - 2026-12-14
+
+### Fixes
+- Dreame: obstacles lying in a room are shown — Dreame Vacuum gives every obstacle the segment id of its room, so only blocked rooms are now left out.
+- Dreame: the floor plan merged by Dreame Vacuum from a cleaning frame and its saved map (`combined_pixel_type`) is drawn first, as its renderer does — a live map whose frame had no pixels of its own (or only part of the plan) is no longer missing.
+- Dreame: the map turns as set in the Dreame app when the card's `rotation` option is not set (the option still wins); the visual editor no longer writes `rotation: 0` back when it is unset.
+- Dreame: a docked robot whose map frame has no position (or 32767) is drawn on its dock, as Dreame Vacuum does; the dock shown is the one that goes with the pixels drawn (not the optimized map's).
+- Dreame: the robot, path, dock and zones get the offset Dreame Vacuum's renderer gives them on lidar robots (half a pixel, or a whole one on the axes the rotation shifts with `object_shift`), so they line up with the rooms.
+- Dreame: a new map frame with the same pixels is recognized by its digest and the grid is not rebuilt; the geometry payload is built only when it changed.
+- Dreame: the maps kept in memory are forgotten when Dreame Vacuum unloads or reloads.
+
 ## 1.10.0 - 2026-12-14
 
 ### Features

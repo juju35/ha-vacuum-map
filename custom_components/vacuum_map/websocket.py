@@ -240,18 +240,21 @@ async def _async_subscribe_dreame(
         if map_data is None:
             return
         key = (msg["entity_id"], map_flag)
-        if (result := await cache.async_get(hass, key, map_data)) is None or state.get("closed"):
+        if (result := await cache.async_get(hass, key, map_data, coordinator)) is None or state.get("closed"):
             return
         grid, geometry = result
-        live_part = dreame.live_payload(grid, map_data, live, dreame.located(coordinator))
+        live_part = dreame.live_payload(
+            grid, map_data, live, dreame.located(coordinator), live and dreame.docked(coordinator)
+        )
         names, icons = dreame.room_names(map_data)
-        payload = dreame.payload(geometry, names, icons)
-        if payload["id"] == state["geometry"] and live_part == state["live"]:
+        rotation = dreame.card_rotation(map_data)
+        geometry_id = dreame.geometry_id(geometry, names, icons, rotation)
+        if geometry_id == state["geometry"] and live_part == state["live"]:
             return  # another property of the robot changed, not its map
         event: dict[str, Any] = {"map": map_flag, "live": live_part}
-        if payload["id"] != state["geometry"]:
-            event["geometry"] = payload
-            state["geometry"] = payload["id"]
+        if geometry_id != state["geometry"]:
+            event["geometry"] = dreame.payload(geometry, names, icons, rotation)
+            state["geometry"] = geometry_id
         state["live"] = live_part
         connection.send_message(websocket_api.event_message(msg["id"], event))
 

@@ -125,6 +125,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         """A Roborock, Roomba+ or Dreame Vacuum entry unloads: its coordinators or entities are gone, the cards
         subscribe again."""
         if changed.domain in (ROBOROCK, ROOMBA_PLUS, DREAME) and changed.state is not ConfigEntryState.LOADED:
+            if changed.domain == DREAME:
+                # Its maps go with it: none is kept from one load to the next
+                cache: DreameCache = hass.data[DOMAIN][DATA_DREAME]
+                cache.clear()
             _end_subscriptions(hass, platform=changed.domain)
 
     entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _entry_changed))

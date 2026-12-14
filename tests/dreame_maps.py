@@ -89,6 +89,10 @@ def map_data(map_index: int | None = 1, **changes) -> SimpleNamespace:
         segments={1: segment("Living Room", 1, "mdi:sofa"), 2: segment("Room 2")},
         robot_position=point(100, 200, 90),
         charger_position=point(-300, -100, 0),
+        rotation=0,
+        docked=False,
+        combined_pixel_type=None,
+        combined_dimensions=None,
         optimized_charger_position=None,
         robot_segment=1,
         path=[
@@ -101,9 +105,11 @@ def map_data(map_index: int | None = 1, **changes) -> SimpleNamespace:
         no_go_areas=[SimpleNamespace(x0=0, y0=0, x1=100, y1=0, x2=100, y2=100, x3=0, y3=100, angle=None)],
         no_mopping_areas=None,
         virtual_walls=[SimpleNamespace(x0=0, y0=0, x1=0, y1=200)],
+        # As decoded: Dreame Vacuum gives every obstacle the segment id of the room it lies in
+        # (DreameVacuumMapDecoder.set_obstacle_segment), a blocked room its room's centre
         obstacles={
-            1: SimpleNamespace(x=50, y=50, type=ObstacleType.SOCK, segment_id=None),
-            2: SimpleNamespace(x=0, y=0, type=ObstacleType.BLOCKED_ROOM, segment_id=2),
+            1: SimpleNamespace(x=50, y=50, type=ObstacleType.SOCK, segment_id=1),
+            2: SimpleNamespace(x=300, y=0, type=ObstacleType.BLOCKED_ROOM, segment_id=2),
         },
     )
     for name, value in changes.items():

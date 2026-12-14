@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -204,3 +205,140 @@ async def test_diagnostics(hass: HomeAssistant, setup, dreame) -> None:
     assert first["live"] and first["size"] == [22, 12] and first["rooms"] == {1: 1, 2: 1}
     assert first["dimensions"] == [-500, -300, 22, 12, 50]
     assert first["pixels_gzip_base64"]
+
+
+def test_obstacles_in_a_room_are_kept() -> None:
+    """Dreame Vacuum gives each obstacle its room's segment id: only a blocked room is left out."""
+    from custom_components.vacuum_map.dreame import live_payload
+
+    data = map_data()
+    live = live_payload(build_grid(read_pixels(data)), data, True, True)
+    assert live["obstacles"] == [{"x": 11.0, "y": 5.0, "type": "Sock"}]
+
+
+def test_combined_pixels_first() -> None:
+    """A cleaning frame merged with its saved map: Dreame Vacuum draws `combined_*`, even on a frame of no pixels."""
+    whole = SimpleNamespace(left=-500, top=-300, width=22, height=12, grid_size=50)
+    data = map_data(
+        empty_map=True,
+        pixel_type=pixels([[0, 0], [0, 0]]),
+        dimensions=SimpleNamespace(left=0, top=0, width=2, height=2, grid_size=50),
+        combined_pixel_type=pixels(apartment()),
+        combined_dimensions=whole,
+    )
+    copy = read_pixels(data)
+    assert copy is not None and (copy.width, copy.height, copy.left, copy.top) == (22, 12, -500.0, -300.0)
+    assert set(vectorize(build_grid(copy)).rooms) == {1, 2}
+    # Without a combined map, an empty frame is not drawn
+    data.combined_pixel_type = None
+    assert read_pixels(data) is None
+
+
+def test_rotation_of_the_dreame_app() -> None:
+    """The app turns the map counterclockwise, the card's option clockwise."""
+    from custom_components.vacuum_map.dreame import card_rotation, geometry_id, payload
+
+    assert [card_rotation(map_data(rotation=r)) for r in (0, 90, 180, 270, None, 45)] == [0, 270, 180, 90, 0, 0]
+    geometry = vectorize(build_grid(read_pixels(map_data())))
+    assert payload(geometry, {}, {}, 270)["rotation"] == 270
+    assert geometry_id(geometry, {}, {}, 0) != geometry_id(geometry, {}, {}, 270)
+
+
+def test_docked_robot_without_position_is_on_its_dock() -> None:
+    from custom_components.vacuum_map.dreame import live_payload
+
+    data = map_data(robot_position=None, optimized_charger_position=point(900, 900, 0))
+    grid = build_grid(read_pixels(data))
+    # The dock that goes with the pixels drawn, not the optimized map's
+    assert live_payload(grid, data, True, True)["charger"] == {"x": 4.0, "y": 8.0, "a": 0}
+    assert live_payload(grid, data, True, True)["robot"] is None
+    assert live_payload(grid, data, True, True, docked=True)["robot"] == {"x": 4.0, "y": 8.0, "a": 0}
+    data.docked = True
+    assert live_payload(grid, data, True, True)["robot"] == {"x": 4.0, "y": 8.0, "a": 0}
+    # Not on a saved map, nor while relocating; "no position" (32767) is none
+    assert live_payload(grid, data, False, True)["robot"] is None
+    assert live_payload(grid, data, True, False)["robot"] is None
+    data.robot_position = point(32767, 32767, 0)
+    assert live_payload(grid, data, True, True)["robot"] == {"x": 4.0, "y": 8.0, "a": 0}
+
+
+def test_objects_moved_like_dreame_vacuum_renderer() -> None:
+    """Lidar robots: objects half a pixel off the pixels, or a whole one on the axes the rotation shifts."""
+    from custom_components.vacuum_map.dreame import object_shift
+
+    def coordinator(**capability: bool) -> SimpleNamespace:
+        return SimpleNamespace(device=SimpleNamespace(capability=SimpleNamespace(**capability)))
+
+    data = map_data()
+    assert object_shift(None, data, 50) == (0.0, 0.0)
+    assert object_shift(coordinator(lidar_navigation=False), data, 50) == (0.0, 0.0)
+    assert object_shift(coordinator(lidar_navigation=True), data, 50) == (25.0, 25.0)
+    shifted = coordinator(lidar_navigation=True, object_shift=True)
+    assert object_shift(shifted, data, 50) == (50.0, 50.0)
+    assert object_shift(shifted, map_data(rotation=90), 50) == (50.0, 0.0)
+    assert object_shift(shifted, map_data(rotation=180), 50) == (0.0, 0.0)
+    assert object_shift(shifted, map_data(rotation=270), 50) == (0.0, 50.0)
+    grid = build_grid(read_pixels(data, (25.0, 25.0)))
+    assert grid.to_image(100, 200) == pytest.approx((12.5, 1.5))
+
+
+async def test_same_pixels_in_a_new_array_are_not_rebuilt(hass: HomeAssistant, monkeypatch) -> None:
+    from custom_components.vacuum_map import dreame as module
+
+    built = []
+    real = module.build_map
+    monkeypatch.setattr(module, "build_map", lambda *args: built.append(1) or real(*args))
+    cache = module.DreameCache()
+    data = map_data()
+    first = await cache.async_get(hass, ("vacuum.x", 1), data)
+    data.pixel_type = pixels(apartment())  # a new frame, the same map
+    assert await cache.async_get(hass, ("vacuum.x", 1), data) is first
+    assert len(built) == 1
+    rows = apartment()
+    rows[4][11] = 255
+    data.pixel_type = pixels(rows)
+    assert await cache.async_get(hass, ("vacuum.x", 1), data) is not first
+    assert len(built) == 2
+    # The shift of the objects is part of the grid: a lidar robot's map is built for it
+    lidar = SimpleNamespace(device=SimpleNamespace(capability=SimpleNamespace(lidar_navigation=True)))
+    assert await cache.async_get(hass, ("vacuum.x", 1), data, lidar) is not None
+    assert len(built) == 3
+    cache.clear()
+    await cache.async_get(hass, ("vacuum.x", 1), data, lidar)
+    assert len(built) == 4
+
+
+async def test_dreame_unload_purges_the_cache(hass: HomeAssistant, hass_ws_client, setup, dreame) -> None:
+    from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange
+    from homeassistant.helpers.dispatcher import async_dispatcher_send
+
+    from custom_components.vacuum_map.const import DATA_DREAME
+
+    client = await hass_ws_client(hass)
+    await _subscribe(client)
+    cache = hass.data[DOMAIN][DATA_DREAME]
+    assert cache._cache
+    dreame.entry.mock_state(hass, ConfigEntryState.NOT_LOADED)
+    async_dispatcher_send(hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange.UPDATED, dreame.entry)
+    assert (await client.receive_json())["event"] == {"reset": True}
+    assert not cache._cache
+    dreame.entry.mock_state(hass, ConfigEntryState.LOADED)
+
+
+async def test_subscribe_sends_the_app_rotation_and_a_docked_robot(
+    hass: HomeAssistant, hass_ws_client, setup, dreame
+) -> None:
+    dreame.current.rotation = 90
+    dreame.current.robot_position = None
+    dreame.device.status.docked = True
+    client = await hass_ws_client(hass)
+    event = await _subscribe(client)
+    assert event["geometry"]["rotation"] == 270
+    assert event["live"]["robot"] == {"x": 4.0, "y": 8.0, "a": 0}
+    # A new array of the same pixels: nothing sent again
+    dreame.current.pixel_type = pixels(apartment())
+    dreame.notify()
+    dreame.current.rotation = 0
+    dreame.notify()
+    event = (await client.receive_json())["event"]
+    assert event["geometry"]["rotation"] == 0

@@ -11,7 +11,11 @@ coordinator) `.device.status`:
   `map_index` (1, 2…) and `map_name`; `device.get_map(index)` gives a saved map;
 - per map (`MapData`): `pixel_type` (numpy array indexed [x, y], y up), `dimensions` (left, top, width, height,
   grid_size; mm), `segments` (room names and types), `robot_position`, `charger_position`, `path`, `no_go_areas`,
-  `no_mopping_areas`, `virtual_walls`, `obstacles`, `robot_segment`.
+  `no_mopping_areas`, `virtual_walls`, `obstacles`, `robot_segment`, `rotation` (the Dreame app's, degrees
+  counterclockwise), `docked`; `combined_pixel_type` / `combined_dimensions` when a cleaning frame was merged with its
+  saved map (drawn first by Dreame Vacuum's renderer, as here);
+- `device.capability.lidar_navigation` / `object_shift`: the offset Dreame Vacuum's renderer gives the objects (robot,
+  path, zones) against the pixels.
 """
 
 from __future__ import annotations
@@ -59,7 +63,8 @@ _LABELS = [_label(value) for value in range(256)]
 @dataclass(frozen=True)
 class DreamePixels:
     """A copy of a map's pixels, made in the event loop: `data` is `pixel_type` in its own order ([x, y]: index
-    x × height + y, y up), the dimensions in mm."""
+    x × height + y, y up), the dimensions in mm; `shift`: how far Dreame Vacuum's renderer moves the objects (robot,
+    path, zones) left and down against the pixels, in mm."""
 
     data: bytes
     width: int
@@ -67,6 +72,7 @@ class DreamePixels:
     grid_size: int
     left: float
     top: float
+    shift: tuple[float, float] = (0.0, 0.0)
 
 
 def coordinator_for_entity(hass: HomeAssistant, entity_id: str) -> Any | None:
@@ -129,17 +135,55 @@ def map_for(coordinator: Any, map_flag: int | None) -> tuple[Any | None, bool]:
     return (get_map(map_flag) if callable(get_map) else None), False
 
 
+def docked(coordinator: Any) -> bool:
+    """Whether the robot is on its dock."""
+    return getattr(_status(coordinator), "docked", False) is True
+
+
 def located(coordinator: Any) -> bool:
     """Whether the robot knows where it is on its map (not relocating): Dreame Vacuum's own condition to place it."""
     return getattr(_status(coordinator), "located", True) is not False
 
 
-def read_pixels(map_data: Any) -> DreamePixels | None:
-    """A copy of the pixels of a map (event loop: the map manager replaces them from its own thread)."""
+def pixel_source(map_data: Any) -> tuple[Any, Any] | None:
+    """The pixels and dimensions Dreame Vacuum's renderer draws: the cleaning frame merged with its saved map
+    (`combined_*`, set even on a frame without pixels of its own), else the map's own pixels."""
+    combined = getattr(map_data, "combined_pixel_type", None)
+    combined_dimensions = getattr(map_data, "combined_dimensions", None)
+    if combined is not None and combined_dimensions is not None:
+        return combined, combined_dimensions
     pixels = getattr(map_data, "pixel_type", None)
     dimensions = getattr(map_data, "dimensions", None)
     if pixels is None or dimensions is None or getattr(map_data, "empty_map", False):
         return None
+    return pixels, dimensions
+
+
+def dreame_rotation(map_data: Any) -> int:
+    """The rotation set in the Dreame app (degrees, counterclockwise), 0 when unknown."""
+    rotation = getattr(map_data, "rotation", None)
+    return rotation if rotation in (0, 90, 180, 270) else 0
+
+
+def card_rotation(map_data: Any) -> int:
+    """The Dreame app's rotation as the card's `rotation` (degrees, clockwise)."""
+    return (360 - dreame_rotation(map_data)) % 360
+
+
+def object_shift(coordinator: Any, map_data: Any, grid_size: int) -> tuple[float, float]:
+    """The offset Dreame Vacuum's renderer gives the objects of a lidar robot's map against its pixels, in mm (left,
+    down): a whole pixel on the axes its rotation shifts for the robots with `object_shift`, half a pixel otherwise."""
+    capability = getattr(getattr(coordinator, "device", None), "capability", None)
+    if getattr(capability, "lidar_navigation", False) is not True:
+        return (0.0, 0.0)
+    if getattr(capability, "object_shift", False) is True:
+        rotation = dreame_rotation(map_data)
+        return (float(grid_size) if rotation in (0, 90) else 0.0, float(grid_size) if rotation in (0, 270) else 0.0)
+    half = float(int(grid_size / 2))
+    return (half, half)
+
+
+def _copy_pixels(pixels: Any, dimensions: Any, shift: tuple[float, float] = (0.0, 0.0)) -> DreamePixels | None:
     try:
         width, height = int(dimensions.width), int(dimensions.height)
         grid_size = int(dimensions.grid_size)
@@ -150,7 +194,14 @@ def read_pixels(map_data: Any) -> DreamePixels | None:
         return None
     if shape[:2] != (width, height) or len(data) != width * height or width <= 0 or height <= 0 or grid_size <= 0:
         return None
-    return DreamePixels(data, width, height, grid_size, left, top)
+    return DreamePixels(data, width, height, grid_size, left, top, shift)
+
+
+def read_pixels(map_data: Any, shift: tuple[float, float] = (0.0, 0.0)) -> DreamePixels | None:
+    """A copy of the pixels of a map (event loop: the map manager replaces them from its own thread)."""
+    if (source := pixel_source(map_data)) is None:
+        return None
+    return _copy_pixels(*source, shift)
 
 
 def build_grid(pixels: DreamePixels) -> Grid | None:
@@ -169,9 +220,11 @@ def build_grid(pixels: DreamePixels) -> Grid | None:
         column = data[y::src_h] if scale == 1 else bytes(data[x * src_h + y] for x in xs)
         labels[row * width : (row + 1) * width] = [table[value] for value in column]
     digest = hashlib.blake2b(array("b", labels).tobytes(), digest_size=8).hexdigest()
-    # Vacuum mm to grid pixels: x from the left of the map, y down from its top row
+    # Vacuum mm to grid pixels: x from the left of the map, y down from its top row; the objects moved as Dreame
+    # Vacuum's renderer moves them
     unit = 1 / MM_PER_PIXEL
-    affine = (unit, 0.0, -pixels.left * unit, 0.0, -unit, height + pixels.top * unit)
+    left, top = pixels.left - pixels.shift[0], pixels.top - pixels.shift[1]
+    affine = (unit, 0.0, -left * unit, 0.0, -unit, height + top * unit)
     return Grid(width, height, 0, 0, labels, digest, affine=affine)
 
 
@@ -201,34 +254,62 @@ def room_names(map_data: Any) -> tuple[dict[int, str], dict[int, str]]:
     return names, icons
 
 
-def payload(geometry: Geometry, names: dict[int, str], icons: dict[int, str]) -> dict[str, Any]:
-    """The geometry the card draws; its id changes with the rooms, their names or icons, so that the card gets it
-    again whenever one of them changes."""
+def geometry_id(geometry: Geometry, names: dict[int, str], icons: dict[int, str], rotation: int = 0) -> str:
+    """The id of the geometry the card draws: it changes with the rooms, their names or icons and the rotation."""
+    key = f"{geometry.digest}{sorted(names.items())}{sorted(icons.items())}{rotation}".encode()
+    return hashlib.blake2b(key, digest_size=8).hexdigest()
+
+
+def payload(geometry: Geometry, names: dict[int, str], icons: dict[int, str], rotation: int = 0) -> dict[str, Any]:
+    """The geometry the card draws, with the Dreame app's rotation (the card's `rotation` option wins over it)."""
     out = geometry_payload(geometry, names, icons)
-    key = f"{geometry.digest}{sorted(names.items())}{sorted(icons.items())}".encode()
-    out["id"] = hashlib.blake2b(key, digest_size=8).hexdigest()
+    out["id"] = geometry_id(geometry, names, icons, rotation)
+    out["rotation"] = rotation
     return out
 
 
+@dataclass
+class _Cached:
+    source: Any
+    stamp: tuple
+    digest: str
+    result: tuple[Grid, Geometry] | None
+
+
 class DreameCache:
-    """Grid and geometry per map, rebuilt only when its pixels change (the map manager replaces them on a new map
-    frame, the robot moving does not)."""
+    """Grid and geometry per map, rebuilt only when its pixels change: a new pixel array of the same content (the map
+    manager makes one on every map frame) is recognized by its digest, the robot moving changes nothing."""
 
     def __init__(self) -> None:
-        self._cache: dict[tuple[str, int], tuple[Any, tuple, tuple[Grid, Geometry] | None]] = {}
+        self._cache: dict[tuple[str, int], _Cached] = {}
         self._warned: set[tuple[str, int]] = set()
 
-    async def async_get(self, hass: HomeAssistant, key: tuple[str, int], map_data: Any) -> tuple[Grid, Geometry] | None:
-        pixels_object = getattr(map_data, "pixel_type", None)
-        dimensions = getattr(map_data, "dimensions", None)
-        stamp = tuple(getattr(dimensions, name, None) for name in ("left", "top", "width", "height", "grid_size"))
-        cached = self._cache.get(key)
-        if cached is not None and cached[0] is pixels_object and cached[1] == stamp:
-            return cached[2]
-        if (pixels := read_pixels(map_data)) is None:
+    def clear(self) -> None:
+        """Forget every map (Dreame Vacuum unloads: its maps go with it)."""
+        self._cache.clear()
+        self._warned.clear()
+
+    async def async_get(
+        self, hass: HomeAssistant, key: tuple[str, int], map_data: Any, coordinator: Any = None
+    ) -> tuple[Grid, Geometry] | None:
+        if (source := pixel_source(map_data)) is None:
             return None
-        result = await hass.async_add_executor_job(build_map, pixels, cached[2] if cached else None)
-        self._cache[key] = (pixels_object, stamp, result)
+        pixels_object, dimensions = source
+        shift = object_shift(coordinator, map_data, getattr(dimensions, "grid_size", 0) or 0)
+        names = ("left", "top", "width", "height", "grid_size")
+        stamp = (*(getattr(dimensions, name, None) for name in names), shift)
+        cached = self._cache.get(key)
+        if cached is not None and cached.source is pixels_object and cached.stamp == stamp:
+            return cached.result
+        if (pixels := _copy_pixels(pixels_object, dimensions, shift)) is None:
+            return None
+        digest = hashlib.blake2b(pixels.data, digest_size=16).hexdigest()
+        if cached is not None and cached.digest == digest and cached.stamp == stamp:
+            cached.source = pixels_object
+            return cached.result
+        previous = cached.result if cached else None
+        result = await hass.async_add_executor_job(build_map, pixels, previous)
+        self._cache[key] = _Cached(pixels_object, stamp, digest, result)
         if result is None and key not in self._warned:
             self._warned.add(key)
             _LOGGER.warning("A Dreame map is not drawn: more than %s m across", MAX_SIDE * MM_PER_PIXEL // 1000)
@@ -243,8 +324,14 @@ def _xy(point: Any) -> tuple[float, float] | None:
     return (x, y) if math.isfinite(x) and math.isfinite(y) else None
 
 
+# Dreame Vacuum's "no position" in a map frame
+NO_POSITION = 32767
+
+
 def _point(grid: Grid, point: Any) -> dict[str, float] | None:
-    if point is None or (mm := _xy(point)) is None:
+    if point is None or (mm := _xy(point)) is None or mm == (NO_POSITION, NO_POSITION):
+        return None
+    if getattr(point, "a", None) == NO_POSITION:
         return None
     x, y = grid.to_image(*mm)
     out = {"x": round(x, 1), "y": round(y, 1)}
@@ -317,8 +404,8 @@ def _obstacles(grid: Grid, obstacles: Any) -> list[dict[str, Any]]:
     out = []
     values = obstacles.values() if isinstance(obstacles, dict) else obstacles or []
     for obstacle in list(values):
-        # A blocked room is an obstacle without a place (its segment id instead)
-        if getattr(obstacle, "segment_id", None) is not None or (mm := _xy(obstacle)) is None:
+        # A blocked room is not an obstacle on the floor (every other one has the segment id of its room too)
+        if getattr(getattr(obstacle, "type", None), "name", None) == "BLOCKED_ROOM" or (mm := _xy(obstacle)) is None:
             continue
         x, y = grid.to_image(*mm)
         kind = getattr(getattr(obstacle, "type", None), "name", None)
@@ -326,18 +413,21 @@ def _obstacles(grid: Grid, obstacles: Any) -> list[dict[str, Any]]:
     return out
 
 
-def live_payload(grid: Grid, map_data: Any, live: bool, placed: bool) -> dict[str, Any]:
+def live_payload(grid: Grid, map_data: Any, live: bool, placed: bool, docked: bool = False) -> dict[str, Any]:
     """The moving part, as for a Roborock map. The robot and its path only on the live map, and only once the robot
-    knows where it is on it (`placed`)."""
+    knows where it is on it (`placed`); a docked robot whose frame has no position is drawn on its dock, as Dreame
+    Vacuum's renderer does. The dock is the one that goes with the pixels drawn (not the optimized map's)."""
+    charger = _point(grid, getattr(map_data, "charger_position", None))
     robot = _point(grid, getattr(map_data, "robot_position", None)) if live and placed else None
+    if robot is None and live and placed and charger is not None and (docked or getattr(map_data, "docked", False)):
+        robot = dict(charger)
     sweep, mop = _paths(grid, getattr(map_data, "path", None)) if live and placed else ([], [])
-    charger = getattr(map_data, "optimized_charger_position", None) or getattr(map_data, "charger_position", None)
     room = getattr(map_data, "robot_segment", None) if robot else None
     if not isinstance(room, int) or room <= 0:
         room = room_at(grid, robot["x"], robot["y"]) if robot else None
     return {
         "robot": robot,
-        "charger": _point(grid, charger),
+        "charger": charger,
         "room": room,
         "path": sweep,
         "mop_path": mop,

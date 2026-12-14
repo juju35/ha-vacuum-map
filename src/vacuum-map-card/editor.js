@@ -75,7 +75,8 @@ export class VacuumMapCardEditor extends HTMLElement {
       ...this._config,
       // The model ids of the list are lower case: an SKU written « R980020 » in YAML is shown selected too
       ...(this._config.model ? { model: String(this._config.model).toLowerCase() } : {}),
-      rotation: String(this._config.rotation ?? 0),
+      // Unset, the map keeps the rotation it comes with (the Dreame app's): not written back as 0
+      ...(this._config.rotation != null ? { rotation: String(this._config.rotation) } : {}),
     };
   }
 }

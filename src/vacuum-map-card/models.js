@@ -116,6 +116,14 @@ export const VM_MODEL_NAMES = {
   "dreame.vacuum.p2029": "L10 Pro",
   "dreame.vacuum.r2205": "D10 Plus",
   "dreame.vacuum.r2228o": "L10s Ultra",
+  // X50 Ultra / X50 Ultra Complete: every model id of Tasshack's supported device list (regional variants).
+  "dreame.vacuum.r2518": "X50 Ultra (Enhanced Edition)",
+  ...Object.fromEntries(
+    ["r24896", "r24898", "r2489a", "r2489b", "r2489c", "r2489e", "r2489f", "r2489h", "r2489j", "r2489k", "r2489l", "r2489p", "r2489q", "r2489s", "r2489t", "r2489u", "r2489z", "r9538a", "r9538b", "r9538c", "r9538e", "r9538h", "r9538k", "r9538l", "r9538t", "r9538u"].map((id) => [`dreame.vacuum.${id}`, "X50 Ultra"]),
+  ),
+  ...Object.fromEntries(
+    ["r2532", "r2532a", "r2532d", "r2532h", "r2532v", "r2532w", "r2532z", "r2538a", "r2538z", "r50485", "r5048a", "r5048h", "r9446a", "r9446b", "r9446c", "r9446h", "r9446j", "r9446k"].map((id) => [`dreame.vacuum.${id}`, "X50 Ultra Complete"]),
+  ),
   // Ecovacs: the integration reports the commercial name (deviceName) as the model.
   "deebot n8": "DEEBOT N8",
   "deebot n8 pro": "DEEBOT N8 Pro",
@@ -160,6 +168,12 @@ export const vmBrandOf = (model) => {
 export const VM_ROBOROCK_MODELS = Object.entries(VM_MODEL_NAMES)
   .filter(([value, name], i, all) => vmBrandOf(value) === 'roborock' && all.findIndex(([, n]) => n === name) === i)
   .map(([value, name]) => ({ value, label: `Roborock ${name}` }))
+  .sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
+// Dreame models offered by the `model` option (Dreame Vacuum), one per commercial name, sorted by name; the Mi / Xiaomi /
+// Mijia robots Dreame builds are not offered (their brand is Xiaomi), they are drawn from their model all the same.
+export const VM_DREAME_MODELS = Object.entries(VM_MODEL_NAMES)
+  .filter(([value, name], i, all) => vmBrandOf(value) === 'dreame' && all.findIndex(([, n]) => n === name) === i)
+  .map(([value, name]) => ({ value, label: `Dreame ${name}` }))
   .sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
 // iRobot models offered by the visual editor, by SKU (the European ones); any iRobot SKU works in YAML.
 export const VM_IROBOT_MODELS = VM_IROBOT_SKUS.map((value) => ({ value, label: `iRobot ${vmIrobotName(value)}` })).sort((a, b) =>

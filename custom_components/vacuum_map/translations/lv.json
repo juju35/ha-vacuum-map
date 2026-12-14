@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Zīmē jūsu Roborock / Roomba+ putekļsūcēju kartes, kas nolasītas no Roborock / Roomba+ integrācijas, Vacuum Map kartītē. Nekas nav jāievada."
+        "description": "Zīmē jūsu Roborock / Roomba+ / Dreame putekļsūcēju kartes, kas nolasītas no Roborock / Roomba+ / Dreame integrācijas, Vacuum Map kartītē. Nekas nav jāievada."
       }
     },
     "abort": {
-      "no_integration": "Vispirms iestatiet Roborock / Roomba+ integrāciju."
+      "no_integration": "Vispirms iestatiet Roborock / Roomba+ / Dreame integrāciju."
     }
   },
   "options": {

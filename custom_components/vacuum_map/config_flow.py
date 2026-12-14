@@ -1,4 +1,7 @@
-"""Config flow: nothing to enter, the maps come from the Roborock or Roomba+ integration. Options: the live interval."""
+"""Config flow: nothing to enter, the maps come from the Roborock, Roomba+ or Dreame Vacuum integration.
+
+Options: the live interval.
+"""
 
 from __future__ import annotations
 
@@ -10,6 +13,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import CONF_LIVE_INTERVAL, DEFAULT_LIVE_INTERVAL, DOMAIN, MAX_LIVE_INTERVAL, MIN_LIVE_INTERVAL
+from .dreame import DREAME
 from .roomba_plus import ROOMBA_PLUS
 from .source import ROBOROCK
 
@@ -20,7 +24,7 @@ class VacuumMapConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        if not any(self.hass.config_entries.async_entries(domain) for domain in (ROBOROCK, ROOMBA_PLUS)):
+        if not any(self.hass.config_entries.async_entries(domain) for domain in (ROBOROCK, ROOMBA_PLUS, DREAME)):
             return self.async_abort(reason="no_integration")
         if user_input is not None:
             return self.async_create_entry(title="Vacuum Map", data={})

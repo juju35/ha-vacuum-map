@@ -10,6 +10,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
+from . import dreame
 from .geometry import parse_grid, vectorize
 from .roomba_plus import ROOMBA_PLUS, build_map, read_source, roomba_for_entity
 from .source import current_map_flag, list_maps, map_content, roborock_coordinators
@@ -34,7 +35,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
                 item["raw_gzip_base64"] = base64.b64encode(gzip.compress(raw)).decode()
             maps.append(item)
         devices.append({"current_map": current_map_flag(coordinator), "maps": maps})
-    return {"devices": devices, "roomba_plus": await _async_roomba_plus(hass)}
+    return {"devices": devices, "roomba_plus": await _async_roomba_plus(hass), "dreame": await _async_dreame(hass)}
 
 
 async def _async_roomba_plus(hass: HomeAssistant) -> list[dict[str, Any]]:
@@ -64,4 +65,31 @@ async def _async_roomba_plus(hass: HomeAssistant) -> list[dict[str, Any]]:
             item["rooms"] = {room["id"]: len(room["rings"]) for room in payload["rooms"]}
             item["wall_rings"] = len(payload["walls"])
         robots.append(item)
+    return robots
+
+
+async def _async_dreame(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """Each Dreame Vacuum robot: its maps' pixels and dimensions (no room name), and what is drawn from them."""
+    robots = []
+    for entity_id in dreame.dreame_vacuums(hass):
+        if (coordinator := dreame.coordinator_for_entity(hass, entity_id)) is None:
+            continue
+        maps = []
+        for ref in dreame.list_maps(coordinator):
+            map_data, live = dreame.map_for(coordinator, ref["map"])
+            item: dict[str, Any] = {"map": ref["map"], "live": live, "has_pixels": False}
+            if (pixels := dreame.read_pixels(map_data)) is not None:
+                item.update(
+                    has_pixels=True,
+                    dimensions=[pixels.left, pixels.top, pixels.width, pixels.height, pixels.grid_size],
+                    # The floor plan only, no name: lets the card be tested on this map
+                    pixels_gzip_base64=base64.b64encode(gzip.compress(pixels.data)).decode(),
+                )
+                if (built := await hass.async_add_executor_job(dreame.build_map, pixels)) is not None:
+                    grid, geometry = built
+                    item["size"] = [grid.width, grid.height]
+                    item["rooms"] = {number: len(rings) for number, rings in geometry.rooms.items()}
+                    item["wall_rings"] = len(geometry.walls)
+            maps.append(item)
+        robots.append({"current_map": dreame.current_map_flag(coordinator), "maps": maps})
     return robots

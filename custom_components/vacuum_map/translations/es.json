@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Dibuja los mapas de tus robots Roborock / Roomba+, leídos de la integración Roborock / Roomba+, en la tarjeta Vacuum Map. No hay nada que introducir."
+        "description": "Dibuja los mapas de tus robots Roborock / Roomba+ / Dreame, leídos de la integración Roborock / Roomba+ / Dreame, en la tarjeta Vacuum Map. No hay nada que introducir."
       }
     },
     "abort": {
-      "no_integration": "Configura primero la integración Roborock / Roomba+."
+      "no_integration": "Configura primero la integración Roborock / Roomba+ / Dreame."
     }
   },
   "options": {

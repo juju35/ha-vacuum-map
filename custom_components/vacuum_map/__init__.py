@@ -1,4 +1,4 @@
-"""Vacuum Map: a clean, live map of Roborock and Roomba+ (iRobot) vacuums, drawn by its own Lovelace card."""
+"""Vacuum Map: a clean, live map of Roborock, Roomba+ (iRobot) and Dreame vacuums, drawn by its own Lovelace card."""
 
 from __future__ import annotations
 
@@ -20,7 +20,18 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.typing import ConfigType
 
-from .const import CARD_URL, DATA_CACHE, DATA_LIVE, DATA_ROOMBA, DATA_SUBSCRIPTIONS, DOMAIN, THREE_URL, VERSION
+from .const import (
+    CARD_URL,
+    DATA_CACHE,
+    DATA_DREAME,
+    DATA_LIVE,
+    DATA_ROOMBA,
+    DATA_SUBSCRIPTIONS,
+    DOMAIN,
+    THREE_URL,
+    VERSION,
+)
+from .dreame import DREAME, DreameCache
 from .live import LivePoller
 from .roomba_plus import ROOMBA_PLUS, RoombaFollower
 from .source import ROBOROCK, GeometryCache
@@ -95,11 +106,12 @@ async def _async_register_resource(hass: HomeAssistant) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Follow the Roborock and Roomba+ maps."""
+    """Follow the Roborock, Roomba+ and Dreame maps."""
     hass.data[DOMAIN] = {
         DATA_CACHE: GeometryCache(),
         DATA_SUBSCRIPTIONS: set(),
         DATA_LIVE: LivePoller(hass, entry),
+        DATA_DREAME: DreameCache(),
         # A robot followed by other entities: its cards subscribe again, to follow them too
         DATA_ROOMBA: RoombaFollower(hass, lambda vacuum: _end_subscriptions(hass, entity_id=vacuum)),
     }
@@ -110,8 +122,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     @callback
     def _entry_changed(change: ConfigEntryChange, changed: ConfigEntry) -> None:
-        """A Roborock or Roomba+ entry unloads: its coordinators or entities are gone, the cards subscribe again."""
-        if changed.domain in (ROBOROCK, ROOMBA_PLUS) and changed.state is not ConfigEntryState.LOADED:
+        """A Roborock, Roomba+ or Dreame Vacuum entry unloads: its coordinators or entities are gone, the cards
+        subscribe again."""
+        if changed.domain in (ROBOROCK, ROOMBA_PLUS, DREAME) and changed.state is not ConfigEntryState.LOADED:
             _end_subscriptions(hass, platform=changed.domain)
 
     entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _entry_changed))

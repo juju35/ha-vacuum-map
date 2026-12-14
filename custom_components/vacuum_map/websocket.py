@@ -12,7 +12,8 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_track_state_change_event
 
-from .const import DATA_CACHE, DATA_LIVE, DATA_ROOMBA, DATA_SUBSCRIPTIONS, DOMAIN
+from . import dreame
+from .const import DATA_CACHE, DATA_DREAME, DATA_LIVE, DATA_ROOMBA, DATA_SUBSCRIPTIONS, DOMAIN
 from .geometry import geometry_payload
 from .roomba_plus import RoombaFollower, RoombaRef, read_source, roomba_for_entity
 from .roomba_plus import live_payload as roomba_live_payload
@@ -38,8 +39,11 @@ def async_register(hass: HomeAssistant) -> None:
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/maps", vol.Required("entity_id"): cv.entity_id})
 @callback
 def ws_maps(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """The maps of a Roborock vacuum, the selected one first (a Roomba+ robot has one: the map it shows)."""
+    """The maps of a Roborock or Dreame vacuum, the selected one first (a Roomba+ robot has one: the map it shows)."""
     if (coordinator := coordinator_for_entity(hass, msg["entity_id"])) is None:
+        if (dreame_coordinator := dreame.coordinator_for_entity(hass, msg["entity_id"])) is not None:
+            connection.send_result(msg["id"], dreame.list_maps(dreame_coordinator))
+            return
         if roomba_for_entity(hass, msg["entity_id"]) is not None:
             connection.send_result(msg["id"], [{"map": 0, "name": "", "current": True}])
             return
@@ -70,6 +74,9 @@ async def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConn
         if (ref := roomba_for_entity(hass, msg["entity_id"])) is not None:
             await _async_subscribe_roomba(hass, connection, msg, ref)
             return
+        if (dreame_coordinator := dreame.coordinator_for_entity(hass, msg["entity_id"])) is not None:
+            await _async_subscribe_dreame(hass, connection, msg, dreame_coordinator)
+            return
         connection.send_error(msg["id"], "not_found", "No Roborock map for this entity")
         return
     cache: GeometryCache = hass.data[DOMAIN][DATA_CACHE]
@@ -97,11 +104,7 @@ async def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConn
         connection.send_message(websocket_api.event_message(msg["id"], event))
 
     _async_push = _pusher(state, _async_send_once, msg["entity_id"])
-
-    @callback
-    def _on_update() -> None:
-        hass.async_create_task(_async_push(), eager_start=True)
-
+    _on_update = _updater(hass, _async_push)
     remove_coordinator = coordinator.async_add_listener(_on_update)
     remove_live = hass.data[DOMAIN][DATA_LIVE].add(coordinator, _on_update)
 
@@ -136,6 +139,16 @@ def _pusher(
             state["busy"] = False
 
     return _async_push
+
+
+def _updater(hass: HomeAssistant, push: Callable[[], Awaitable[None]]) -> Callable[[], None]:
+    """A listener that sends the map again (at once: eager)."""
+
+    @callback
+    def _on_update() -> None:
+        hass.async_create_task(push(), eager_start=True)
+
+    return _on_update
 
 
 def _register_end(
@@ -209,4 +222,41 @@ async def _async_subscribe_roomba(
     watched = [ref.rooms_map, ref.vacuum] + ([ref.tracker] if ref.tracker else [])
     remove = async_track_state_change_event(hass, watched, _on_change)
     _register_end(hass, connection, msg, state, remove, platform="roomba_plus")
+    await _async_push()
+
+
+async def _async_subscribe_dreame(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any], coordinator: Any
+) -> None:
+    """A Dreame Vacuum robot: the map its integration decoded, sent again at each update of its coordinator (the
+    geometry when the map, its room names or icons changed, the live part when it changed)."""
+    cache: dreame.DreameCache = hass.data[DOMAIN][DATA_DREAME]
+    fixed_map = msg.get("map")
+    state: dict[str, Any] = {"geometry": None, "live": None, "busy": False, "again": False}
+
+    async def _async_send_once() -> None:
+        map_flag = fixed_map if fixed_map is not None else dreame.current_map_flag(coordinator)
+        map_data, live = dreame.map_for(coordinator, map_flag)
+        if map_data is None:
+            return
+        key = (msg["entity_id"], map_flag)
+        if (result := await cache.async_get(hass, key, map_data)) is None or state.get("closed"):
+            return
+        grid, geometry = result
+        live_part = dreame.live_payload(grid, map_data, live, dreame.located(coordinator))
+        names, icons = dreame.room_names(map_data)
+        payload = dreame.payload(geometry, names, icons)
+        if payload["id"] == state["geometry"] and live_part == state["live"]:
+            return  # another property of the robot changed, not its map
+        event: dict[str, Any] = {"map": map_flag, "live": live_part}
+        if payload["id"] != state["geometry"]:
+            event["geometry"] = payload
+            state["geometry"] = payload["id"]
+        state["live"] = live_part
+        connection.send_message(websocket_api.event_message(msg["id"], event))
+
+    _async_push = _pusher(state, _async_send_once, msg["entity_id"])
+    _on_update = _updater(hass, _async_push)
+    remove = coordinator.async_add_listener(_on_update)
+    _register_end(hass, connection, msg, state, remove, platform=dreame.DREAME)
     await _async_push()

@@ -8,7 +8,7 @@ import { VM_FULL_STYLE, VM_STYLE } from "./styles.js";
 export class VacuumMapCard extends HTMLElement {
   // Integrations this card draws a map of: ha-vacuum-card shows it in place of their map picture only for these.
   static get platforms() {
-    return ['roborock', 'roomba_plus'];
+    return ['roborock', 'roomba_plus', 'dreame_vacuum'];
   }
 
   static getConfigElement() {

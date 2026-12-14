@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.10.0 - 2026-12-14
+
+### Features
+- **Dreame support** ([#35](https://github.com/juju35/ha-vacuum-map/issues/35)): Dreame robots of the [Dreame Vacuum](https://github.com/Tasshack/dreame-vacuum) custom integration. Vacuum Map reads the map that integration already decoded (its coordinator, no extra cloud or device traffic): its pixel grid of rooms (segment ids), walls and floor goes through the same cleaning and tracing as a Roborock map (a map of another grid size is resampled to 50 mm a pixel), so the card shows the same rooms, walls, labels and 3D view. Room names come from the Dreame app (or the room type), with the icon of the room type when it has one; rooms are numbered by segment id, the ids of Dreame Vacuum's room cleaning. The live map gives the robot, its vacuum and mop paths, the dock, no-go and no-mop zones, virtual walls and obstacles; the robot and its path are not shown while it is relocating. Saved maps (multi-floor) are listed and can be picked with the `map` option (no robot on a map it is not on). The geometry is rebuilt only when the map's pixels change, and nothing is sent when another property of the robot changed. The integration can be set up with Dreame Vacuum alone; its diagnostics include each Dreame map's pixels and dimensions (no room name).
+- The card lists `dreame_vacuum` in its `platforms`, so that ha-vacuum-card shows this map for Dreame robots; the `model` option and the visual editor offer the Dreame models by name, as in ha-vacuum-card (X50 Ultra / X50 Ultra Complete model ids added).
+
 ## 1.9.0 - 2026-12-13
 
 ### Features

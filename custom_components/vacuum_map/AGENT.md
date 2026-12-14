@@ -9,6 +9,8 @@ Home Assistant custom integration that turns the maps of the official Roborock i
 custom_components/vacuum_map/
 ├── __init__.py      # Card static path and dashboard resource, WebSocket commands, ends the subscriptions when Roborock unloads
 ├── geometry.py      # Pure Python: raw map → labelled grid (rooms, floor, walls) → simplified polygons; geometry payload
+├── dreame.py        # Reads the Dreame Vacuum coordinators (duck typed): pixel_type → Grid (50 mm), names, live payload, DreameCache
+├── roomba_plus.py   # Roomba+ room outlines + calibration → Grid, RoombaFollower (path, dock)
 ├── source.py        # Reads the Roborock V1 coordinators (duck typed, no python-roborock import), GeometryCache, live payload
 ├── websocket.py     # vacuum_map/maps, vacuum_map/subscribe
 ├── diagnostics.py   # Rooms and wall rings per map, and the raw maps (gzip, base64) to reproduce a rendering
@@ -19,6 +21,7 @@ custom_components/vacuum_map/
 
 ## Data
 - Source: `entry.runtime_data.v1` of every loaded `roborock` entry; per coordinator `properties_api.home.home_map_content[map_flag]` (`raw_api_response` = unpacked raw map, `map_data` = parsed objects) and `properties_api.maps.current_map`. Room names from `home._rooms_trait.room_map`, as RoborockCustomMap does. The vacuum entity is matched to its coordinator through the device identifiers.
+- Dreame Vacuum: `hass.data["dreame_vacuum"][entry_id].device.status` — `current_map` (live: robot, path), `map_data_list` / `device.get_map(index)` (saved maps, `map_index` 1…). `MapData.pixel_type` is a numpy uint8 array indexed [x, y], y up (1-99 room = segment id, 100+id room wall, 255/251 wall, 249-254 floor), `dimensions` in mm (left, top, grid_size). Pixels copied in the event loop (`tobytes`), grid built in the executor, rebuilt only when the `pixel_type` object or the dimensions change. The coordinator's listeners fire on every property change: an event is sent only when the geometry id or the live part changed.
 - Coordinates sent to the card: map image pixels (1 px = 50 mm), y down. `Grid.to_image` converts the vacuum's mm.
 - Geometry is rebuilt only when the image block changes (blake2b digest); the robot, path and zones (`live`) are sent at every coordinator update whose raw map object changed.
 - Subscription events: `{map, geometry?, live}`; `{reset: true}` when the integration or Roborock unloads (the card subscribes again).

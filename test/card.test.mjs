@@ -14,8 +14,8 @@ const context = {
 };
 context.window = context;
 vm.createContext(context);
-vm.runInContext(`${source}\nthis.api = { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, VM_IROBOT_MODELS, vmModelDevice, vmCameraView, VM_FULL_STYLE, VM_STYLE, VM_BANNER_STYLE };`, context);
-const { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, VM_IROBOT_MODELS, vmModelDevice, vmCameraView } = context.api;
+vm.runInContext(`${source}\nthis.api = { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, VM_IROBOT_MODELS, VM_DREAME_MODELS, vmModelDevice, vmCameraView, VM_FULL_STYLE, VM_STYLE, VM_BANNER_STYLE };`, context);
+const { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, VM_IROBOT_MODELS, VM_DREAME_MODELS, vmModelDevice, vmCameraView } = context.api;
 
 test('elements and card picker entry are defined once', () => {
   assert.ok(defined['vacuum-map-card']);
@@ -187,8 +187,22 @@ test('iRobot pictures: Roomba+ devices and the iRobot models of the model option
   assert.deepEqual([...VM_IROBOT_MODELS.map((o) => o.label)], [...VM_IROBOT_MODELS.map((o) => o.label)].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })));
 });
 
+test('Dreame models of the model option: the Dreame-branded ones, drawn white like the device', () => {
+  const values = VM_DREAME_MODELS.map((o) => o.value);
+  assert.ok(VM_DREAME_MODELS.some((o) => o.value === 'dreame.vacuum.r2228o' && o.label === 'Dreame L10s Ultra'));
+  assert.ok(VM_DREAME_MODELS.some((o) => o.label === 'Dreame X50 Ultra Complete'));
+  // Mi / Xiaomi / Mijia robots built by Dreame are Xiaomi's: not offered
+  assert.ok(!values.includes('dreame.vacuum.p2150o') && !values.includes('dreame.vacuum.r2254'));
+  assert.equal(new Set(VM_DREAME_MODELS.map((o) => o.label)).size, VM_DREAME_MODELS.length);
+  assert.deepEqual([...VM_DREAME_MODELS.map((o) => o.label)], [...VM_DREAME_MODELS.map((o) => o.label)].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })));
+  // A Dreame Vacuum device renamed « Kitchen »: drawn from its model, white, in its dock (Ultra)
+  const svg = vmAutoSvg({ kind: 'robot', platform: 'dreame_vacuum', model: 'dreame.vacuum.r2228o', name: 'Kitchen', rawName: 'Kitchen', dock: {} });
+  assert.match(svg, /viewBox="0 0 160 160"/);
+  assert.match(svg, /#f4f4f2/);
+});
+
 test('the card lists the integrations it draws a map of; any iRobot SKU draws its robot', () => {
-  assert.deepEqual([...defined['vacuum-map-card'].platforms], ['roborock', 'roomba_plus']);
+  assert.deepEqual([...defined['vacuum-map-card'].platforms], ['roborock', 'roomba_plus', 'dreame_vacuum']);
   // i755840 (Roomba i7+) is not offered by the editor but is a known SKU: its Clean Base is drawn
   assert.match(vmAutoSvg(vmModelDevice('i755840')), /viewBox="0 0 160 160"/);
 });

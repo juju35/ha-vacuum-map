@@ -161,6 +161,8 @@ export class VacuumMapCard extends HTMLElement {
       return;
     }
     const now = Date.now();
+    // Back after a while (hidden tab, sleeping phone): the robot is shown where it is now, not replayed from where it was
+    if (document.hidden || now - this._lastEvent > 5000) this._robotAt = null;
     if (this._lastEvent) this._interval = Math.min(Math.max(now - this._lastEvent, 1000), 35000);
     this._lastEvent = now;
     if (event.geometry) {
@@ -777,7 +779,13 @@ export class VacuumMapCard extends HTMLElement {
       // New drawing of the same data: the running move goes on
       this._anim.done = this._config.show_path ? this._points(this._anim.flat, 0, this._anim.from) : '';
     } else {
-      const from = this._resumeAt(flat, previous);
+      let from = this._resumeAt(flat, previous);
+      // Far behind the end of the path (updates that came in a burst, a path that did not grow while the robot goes
+      // back to its dock): draw it as it is instead of replaying it
+      if (flat.length - from > 10) {
+        from = flat.length;
+        this._robotAt = null;
+      }
       const segment = [];
       const moving = this._robotAt && robot && (from < flat.length || Math.hypot(robot.x - this._robotAt[0], robot.y - this._robotAt[1]) < 200);
       if (moving) segment.push(...this._robotAt);

@@ -21,7 +21,9 @@ from typing import Any
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.storage import Store
 
+from .const import DOMAIN
 from .geometry import MM_PER_PIXEL, OUTSIDE, WALL_BAND, Grid, geometry_payload, vectorize
 
 _LOGGER = logging.getLogger(__name__)
@@ -296,10 +298,13 @@ def room_at(grid: Grid, x: float, y: float) -> int | None:
 
 def robot_mm(hass: HomeAssistant, tracker: str | None) -> tuple[float, float] | None:
     """Where the robot is, in the map's frame (Roomba+ 4.2.20 and later). A position the robot was asked for
-    (`position_source: request`) is metres from the dock that Roomba+ has not compared with the rooms yet: it is not
-    placed."""
+    (`position_source: request`) is placed only when Roomba+ says which frame it is in (`frame`, Roomba+ 4.8.0 and
+    later): it is shown when that is the frame of the rooms map (see `live_payload`)."""
     state = hass.states.get(tracker) if tracker else None
-    if state is None or state.attributes.get("position_source") == "request":
+    if state is None or (
+        state.attributes.get("position_source") == "request"
+        and state.attributes.get("frame") not in ("pose", "cloud_map")
+    ):
         return None
     x, y = _number(state.attributes.get("map_x_mm")), _number(state.attributes.get("map_y_mm"))
     return (x, y) if x is not None and y is not None else None
@@ -319,7 +324,11 @@ class RoombaFollower:
         self._on_entities_changed = on_entities_changed
         self._paths: dict[str, list[float]] = {}
         self._docks: dict[str, tuple[float, float]] = {}
+        # The mission and the frame (pose or cloud_map) each path and dock were recorded in; all kept on disk
         self._missions: dict[str, str] = {}
+        self._frames: dict[str, str] = {}
+        self._dock_frames: dict[str, str] = {}
+        self._store: Store = Store(hass, 1, f"{DOMAIN}.roomba_paths")
         self._watched: dict[str, tuple[str | None, ...]] = {}
         self._removers: dict[str, Callable[[], None]] = {}
         self._registry_remover: Callable[[], None] | None = None
@@ -329,6 +338,35 @@ class RoombaFollower:
         self._warned: set[str] = set()
         # Per vacuum: the source being drawn and its result to come, awaited by every card that asks meanwhile
         self._pending: dict[str, tuple[RoomsSource, asyncio.Future]] = {}
+
+    def frame(self, vacuum: str) -> str | None:
+        return self._frames.get(vacuum)
+
+    def dock_frame(self, vacuum: str) -> str | None:
+        return self._dock_frames.get(vacuum)
+
+    async def async_load(self) -> None:
+        """The paths and docks kept from before the restart."""
+        for vacuum, saved in (await self._store.async_load() or {}).items():
+            self._paths[vacuum] = list(saved.get("path") or [])
+            if saved.get("dock"):
+                self._docks[vacuum] = tuple(saved["dock"])
+            for store, key in ((self._missions, "mission"), (self._frames, "frame"), (self._dock_frames, "dock_frame")):
+                if saved.get(key):
+                    store[vacuum] = saved[key]
+
+    @callback
+    def _data(self) -> dict[str, Any]:
+        return {
+            vacuum: {
+                "path": list(path),
+                "dock": self._docks.get(vacuum),
+                "mission": self._missions.get(vacuum),
+                "frame": self._frames.get(vacuum),
+                "dock_frame": self._dock_frames.get(vacuum),
+            }
+            for vacuum, path in self._paths.items()
+        }
 
     def path(self, vacuum: str) -> list[float]:
         return self._paths.get(vacuum, [])
@@ -384,7 +422,16 @@ class RoombaFollower:
         """A robot gone (removed, disabled, renamed): nothing of it is kept."""
         if remove := self._removers.pop(vacuum, None):
             remove()
-        for store in (self._watched, self._paths, self._docks, self._missions, self._maps, self._calibrations):
+        for store in (
+            self._watched,
+            self._paths,
+            self._docks,
+            self._missions,
+            self._maps,
+            self._calibrations,
+            self._frames,
+            self._dock_frames,
+        ):
             store.pop(vacuum, None)  # type: ignore[attr-defined]
         self._warned.discard(vacuum)
         if self._on_entities_changed is not None:
@@ -434,25 +481,33 @@ class RoombaFollower:
         started = mission_state.state if mission_state is not None else None
         if started in ("unknown", "unavailable"):
             started = None
-        if started is not None and started != self._missions.get(vacuum):
-            if vacuum in self._missions:
-                path.clear()  # a new mission
-            self._missions[vacuum] = started
-        if event is not None and event.data.get("entity_id") == vacuum:
+        if event is not None and event.data.get("entity_id") == vacuum and not mission:
             old = event.data.get("old_state")
             if status == CLEANING and old is not None and old.state in (DOCKED, IDLE):
                 path.clear()  # cleaning again from the dock or idle (a pause or a return to the dock keeps the path)
         if (position := robot_mm(self._hass, tracker)) is None:
             return
-        if status == DOCKED:
+        state = self._hass.states.get(tracker)
+        frame = (state.attributes.get("frame") if state is not None else None) or "pose"
+        if status == DOCKED and (self._docks.get(vacuum) != position or self._dock_frames.get(vacuum) != frame):
             self._docks[vacuum] = position
+            self._dock_frames[vacuum] = frame
+            self._store.async_delay_save(self._data, 5)
         if status != CLEANING:
             return
+        # The last path stays until a new pass gives a position (or the robot's frame changes)
+        new_pass = started is not None and self._missions.get(vacuum) not in (None, started)
+        if new_pass or (path and self._frames.get(vacuum, frame) != frame):
+            path.clear()
+        if started is not None:
+            self._missions[vacuum] = started
+        self._frames[vacuum] = frame
         if path and math.hypot(path[-2] - position[0], path[-1] - position[1]) < PATH_STEP_MM:
             return
         path.extend(position)
         if len(path) > 2 * MAX_PATH:
             del path[: len(path) - 2 * MAX_PATH]
+        self._store.async_delay_save(self._data, 5)
 
     async def async_map(self, vacuum: str, source: RoomsSource) -> tuple[Grid, dict[str, Any]] | None:
         """The grid and geometry of a room map, computed once for every card. Rooms given without calibration points
@@ -498,6 +553,16 @@ class RoombaFollower:
             self._registry_remover = None
 
 
+def rooms_frame(hass: HomeAssistant, rooms_map: str) -> str:
+    """The frame the rooms are drawn in: Roomba+ says it in `frame` (4.8.0 and later), else it is the cloud map's until
+    the alignment is done and the robot's own after."""
+    state = hass.states.get(rooms_map)
+    frame = state.attributes.get("frame") if state is not None else None
+    if frame in ("pose", "cloud_map"):
+        return frame
+    return "pose" if aligned(hass, rooms_map) else "cloud_map"
+
+
 def aligned(hass: HomeAssistant, rooms_map: str) -> bool:
     """Whether the rooms are in the robot's frame: while Roomba+'s alignment is pending, they are drawn in the frame of
     the iRobot map, where the robot's position means nothing."""
@@ -528,16 +593,22 @@ def live_payload(
         return {"x": round(x, 1), "y": round(y, 1)}
 
     tracker = follower.tracker(ref.vacuum) or ref.tracker
-    placed = aligned(hass, ref.rooms_map)
-    robot = point(robot_mm(hass, tracker)) if placed else None
+    state = hass.states.get(tracker) if tracker else None
+    on_rooms = rooms_frame(hass, ref.rooms_map)
+
+    def shown(frame: str | None) -> bool:
+        # A point belongs on a picture when both say the same frame; a position with none is the robot's own
+        return (frame or "pose") == on_rooms
+
+    robot = point(robot_mm(hass, tracker)) if shown(state.attributes.get("frame") if state else None) else None
     flat: list[float] = []
-    mm_path = follower.path(ref.vacuum) if placed else []
+    mm_path = follower.path(ref.vacuum) if shown(follower.frame(ref.vacuum)) else []
     for i in range(0, len(mm_path) - 1, 2):
         x, y = grid.to_image(mm_path[i], mm_path[i + 1])
         flat.extend((round(x, 1), round(y, 1)))
     return {
         "robot": robot,
-        "charger": point(follower.dock(ref.vacuum)) if placed else None,
+        "charger": point(follower.dock(ref.vacuum)) if shown(follower.dock_frame(ref.vacuum)) else None,
         "room": tracker_room(hass, tracker, source) or (room_at(grid, robot["x"], robot["y"]) if robot else None),
         "path": [flat] if len(flat) >= 4 else [],
         "mop_path": [],

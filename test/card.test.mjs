@@ -11,6 +11,9 @@ const context = {
   HTMLElement: class {},
   customElements: { get: (name) => defined[name], define: (name, cls) => (defined[name] = cls) },
   console: { info() {} },
+  document: { hidden: false },
+  performance,
+  requestAnimationFrame: () => 1,
 };
 context.window = context;
 vm.createContext(context);
@@ -237,4 +240,48 @@ test('charter: no filled button — the floating map tools keep the card face wi
   assert.match(rule('.vt button'), /background: none;/);
   assert.match(rule('.icon-btn'), /all: unset;/);
   assert.doesNotMatch(rule('.icon-btn'), /background/);
+});
+
+// The card catching up with its live updates: it must not replay a path it already shows
+function liveCard(robot, since) {
+  const card = Object.create(defined['vacuum-map-card'].prototype);
+  const path = [];
+  for (let i = 0; i < 300; i++) path.push(i * 4, 0);
+  Object.assign(card, {
+    _config: { show_path: true },
+    _geometry: { size: [2000, 2000] },
+    _view: {},
+    _hass: { states: {} },
+    shadowRoot: { querySelector: () => null, querySelectorAll: () => [] },
+    _renderHead() {},
+    _updateActiveRoom() {},
+    _drawAll() {},
+    _pct: () => '',
+    _points: () => '',
+    _interval: 35000,
+    _lastEvent: Date.now() - since,
+    _robotAt: robot,
+    _live: { path: path.slice(0, -2), robot: { x: 1192, y: 0 } },
+  });
+  return { card, path };
+}
+
+test('the robot moves to a new position without replaying the path', () => {
+  const { card, path } = liveCard([1192, 0], 2000);
+  card._onEvent({ live: { path, robot: { x: 1196, y: 0 } } });
+  assert.equal(card._anim.segment.length / 2 - 1, 2);
+  assert.ok(card._anim.duration > 0);
+});
+
+test('a card back after a while draws the path as it is', () => {
+  const { card, path } = liveCard([80, 0], 60000);
+  card._onEvent({ live: { path, robot: { x: 1196, y: 0 } } });
+  assert.equal(card._anim.duration, 0);
+});
+
+test('updates in a burst, or a robot going back along its path, are not replayed', () => {
+  const { card, path } = liveCard([80, 0], 100);
+  card._onEvent({ live: { path, robot: { x: 1196, y: 0 } } });
+  assert.equal(card._anim.duration, 0);
+  assert.equal(card._anim.segment.length, 2);
 });

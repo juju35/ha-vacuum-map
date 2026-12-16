@@ -15,6 +15,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.vacuum_map import roomba_plus as rp
 from custom_components.vacuum_map.const import DOMAIN
 from custom_components.vacuum_map.geometry import vectorize
 from custom_components.vacuum_map.roomba_plus import build_grid, calibration, read_source
@@ -611,3 +612,93 @@ async def test_two_cards_draw_the_map_once(hass: HomeAssistant, setup: MockConfi
         roomba_plus.build_map = original
     assert built == [1]
     assert first is second
+
+
+def _live(hass: HomeAssistant) -> dict:
+    """What a card would receive now."""
+    ref = rp.roomba_for_entity(hass, VACUUM)
+    source = rp.read_source(hass.states.get(ROOMS_MAP).attributes)
+    return rp.live_payload(hass, ref, rp.build_grid(source)[0], hass.data[DOMAIN]["roomba"], source)
+
+
+async def test_a_requested_position_is_placed_in_its_frame(hass: HomeAssistant, setup: MockConfigEntry) -> None:
+    """A Roomba j7+ gives no pose of its own: Roomba+ asks for it and says which frame the position is in."""
+    hass.states.async_set(VACUUM, "cleaning")
+    await hass.async_block_till_done()
+    where = {"map_x_mm": 1000, "map_y_mm": 1000, "position_source": "request"}
+    # (frame given, alignment pending) -> shown: `cloud_map` fits the rooms while pending, `pose` once aligned
+    for frame, pending, shown in (
+        ("cloud_map", True, True),
+        ("pose", True, False),
+        ("pose", False, True),
+        ("cloud_map", False, False),
+        (None, False, False),  # no frame (Roomba+ before it gave one): still not placed
+    ):
+        hass.states.async_set(ROOMS_MAP, "x", {"rooms": ROOMS, "alignment_pending": pending})
+        hass.states.async_set(TRACKER, "not_home", {**where, **({"frame": frame} if frame else {})})
+        await hass.async_block_till_done()
+        assert (_live(hass)["robot"] is not None) is shown, (frame, pending)
+    # Roomba+ 4.8.0 and later says the frame of the rooms map itself, which wins over the alignment flag
+    for rooms_frame, frame, shown in (
+        ("cloud_map", "cloud_map", True),
+        ("pose", "cloud_map", False),
+        ("pose", "pose", True),
+    ):
+        hass.states.async_set(ROOMS_MAP, "x", {"rooms": ROOMS, "alignment_pending": False, "frame": rooms_frame})
+        hass.states.async_set(TRACKER, "not_home", {**where, "frame": frame})
+        await hass.async_block_till_done()
+        assert (_live(hass)["robot"] is not None) is shown, (rooms_frame, frame)
+
+
+async def test_the_path_stays_until_the_next_pass_and_survives_a_restart(
+    hass: HomeAssistant, roomba: MockConfigEntry, hass_storage: dict
+) -> None:
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        "sensor",
+        "roomba_plus",
+        "b1_mission_start_time",
+        config_entry=roomba,
+        device_id=registry.async_get(VACUUM).device_id,
+        suggested_object_id="roomba_mission_start_time",
+        translation_key="mission_start_time",
+    )
+    mission = "sensor.roomba_mission_start_time"
+    hass.states.async_set(
+        ROOMS_MAP, "x", {"rooms": ROOMS, "calibration_points": CALIBRATION, "alignment_pending": True}
+    )
+    hass.states.async_set(mission, "2026-12-13T08:00:00+00:00")
+    entry = MockConfigEntry(domain=DOMAIN, title="Vacuum Map")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    where = {"position_source": "request", "frame": "cloud_map"}
+
+    async def put(entity: str, state: str, attributes: dict | None = None) -> None:
+        hass.states.async_set(entity, state, attributes or {})
+        await hass.async_block_till_done()
+
+    await put(VACUUM, "cleaning")
+    for x in (1000, 2000, 3000):
+        await put(TRACKER, "not_home", {"map_x_mm": x, "map_y_mm": 1000, **where})
+    drawn = _live(hass)["path"]
+    assert drawn
+    # Stopped: the mission is over and the tracker no longer gives a position, the path stays
+    await put(VACUUM, "idle")
+    await put(mission, "unknown")
+    await put(TRACKER, "home")
+    assert _live(hass)["path"] == drawn
+    # Home Assistant restarts: it is written when it stops, and read back when the integration starts
+    hass.bus.async_fire("homeassistant_final_write")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass_storage["vacuum_map.roomba_paths"]["data"][VACUUM]["path"]
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _live(hass)["path"] == drawn
+    # The next pass keeps it until its first position
+    await put(mission, "2026-12-14T08:00:00+00:00")
+    await put(VACUUM, "cleaning")
+    assert _live(hass)["path"] == drawn
+    await put(TRACKER, "not_home", {"map_x_mm": 500, "map_y_mm": 500, **where})
+    assert hass.data[DOMAIN]["roomba"].path(VACUUM) == [500.0, 500.0]
+    assert await hass.config_entries.async_unload(entry.entry_id)

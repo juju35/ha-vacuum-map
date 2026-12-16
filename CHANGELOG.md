@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.10.2 - 2026-12-16
+
+### Fixes
+- Roomba+ 4.8.0 or newer: the robot, its path and its dock are shown when Roomba+ gives a requested position (`position_source: request`), as a Roomba j7+ does: it does not report its own pose, so Roomba+ asks for it. The position is drawn when its `frame` (`pose` or `cloud_map`) is the one of the rooms map, as Roomba+ documents it (the rooms map says it in `frame`, else it is `cloud_map` while `alignment_pending` is `true`); one without a frame is still not shown.
+- Roomba+: the last path stays on the map when the cleaning ends or is stopped, until the next pass records its first position (it used to be erased as soon as the mission changed). The path and the dock are kept across restarts of Home Assistant.
+- Card: back on a page left for a while, or when the robot goes back to its dock during a cleaning, the path is drawn as it is instead of being replayed at speed from its start.
+
 ## 1.10.1 - 2026-12-14
 
 ### Fixes

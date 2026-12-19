@@ -41,8 +41,12 @@ def roborock_coordinators(hass: HomeAssistant) -> list[Any]:
 
 
 def _identifiers(coordinator: Any) -> set[tuple[str, str]]:
-    info = getattr(coordinator, "device_info", None) or {}
-    return set(info.get("identifiers") or ())
+    """Identifiers of a coordinator's device info: a dataclass since Home Assistant 2026.12, a dict before."""
+    info = getattr(coordinator, "device_info", None)
+    if info is None:
+        return set()
+    identifiers = info.get("identifiers") if isinstance(info, dict) else getattr(info, "identifiers", None)
+    return set(identifiers or ())
 
 
 def coordinator_for_entity(hass: HomeAssistant, entity_id: str) -> Any | None:

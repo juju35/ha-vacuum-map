@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.3 - 2026-12-19
+
+### Fixes
+- Roborock: the device info of the Roborock coordinators is read as a dataclass on Home Assistant 2026.12 or newer (still as a dict before), which removes the `DeviceInfo.get('identifiers')` deprecation warning that would stop working in Home Assistant 2027.12 (#40).
+
 ## 1.10.2 - 2026-12-16
 
 ### Fixes

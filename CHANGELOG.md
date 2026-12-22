@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.0 - 2026-12-22
+
+### Features
+- Add detail to the vacuum scene in the illustrated header.
+
 ## 1.10.3 - 2026-12-19
 
 ### Fixes

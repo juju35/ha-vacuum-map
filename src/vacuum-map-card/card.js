@@ -1,6 +1,6 @@
 import { VM_PALETTE, vmEscape, vmRoomIcon, vmT, vmTone, vmToneColor } from "./helpers.js";
 import { VM_MODEL_NAMES, vmAutoSvg, vmIrobotName, vmModelDevice } from "./models.js";
-import { VM_BANNER_STYLE, vmActivity, vmDevice, vmIsNight, vmPlace, vmSceneSvg } from "./banner.js";
+import { VM_BANNER_STYLE, fitScene, vmActivity, vmDevice, vmIsNight, vmPlace, vmSceneSvg } from "./banner.js";
 import { vmInside, vmLoadThree } from "./three.js";
 import { VmScene } from "./scene.js";
 import { VM_FULL_STYLE, VM_STYLE } from "./styles.js";
@@ -275,8 +275,7 @@ export class VacuumMapCard extends HTMLElement {
   }
 
   // The banner: the badge (its color is the vacuum's state), the title with the status pill and the room on the wall
-  // at the left,
-  // the vacuum drawn at the right, on the parquet strip
+  // at the left; at the right, the home's map on the wall and the vacuum before it, on the parquet strip
   _banner() {
     const stateObj = this._hass.states[this._config.entity];
     const state = stateObj?.state ?? 'unavailable';
@@ -287,7 +286,7 @@ export class VacuumMapCard extends HTMLElement {
     const art = this._art(state);
     const alert = vmTone(state) === 'error' && stateObj ? '<div class="vm-alert" aria-hidden="true">!</div>' : '';
     const html = `<div class="banner${night ? ' night' : ''}">
-      <div class="vm-scene">${vmSceneSvg(night)}${art}${alert}</div>
+      <div class="vm-scene">${vmSceneSvg(night, state)}${art}${alert}</div>
       <div class="vm-ground" aria-hidden="true"></div>
       <div class="htext"><div class="badge"><ha-icon icon="mdi:robot-vacuum"></ha-icon></div>
         <div class="titles"><div class="trow"><div class="title">${vmEscape(title)}</div>${
@@ -390,6 +389,7 @@ export class VacuumMapCard extends HTMLElement {
       }
       if (cut || out) t.classList.replace('below', 'dotonly');
     }
+    fitScene(root, '.htext :is(.title, .sub, .chip)', 0.5);
   }
 
   // ── full screen (like the weather card): a sheet over the page with the map at its largest ──

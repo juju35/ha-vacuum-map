@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.12.0 - 2026-12-22
+
+### Features
+- The illustrated header is redrawn, day and night: the map of a home on the wall, room by room, with the robot seen from above going round while it cleans, waiting on its dock or standing where it stopped.
+- The vacuum keeps its own picture before the map — its model, its dock, its animations and the error badge.
+- The picture fades in right of the text, whatever the length of the title and the width of the card.
+
 ## 1.11.0 - 2026-12-22
 
 ### Features

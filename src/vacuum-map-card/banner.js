@@ -1,5 +1,5 @@
 // ── Illustrated header ("banner", 90 px) ──────────────────────────────────
-// The title on the wall of a living room at the left, the vacuum drawn at the right (the same pictures and model
+// The title on the wall at the left; at the right, the home's map on the wall and the vacuum drawn before it (the same pictures and model
 // selection as ha-vacuum-card: robot with or without its dock or Clean Base, animated by what it does), on a 10 px
 // parquet strip edge to edge. Day or night: illustration_theme, else Home Assistant's dark theme alone (a light theme
 // keeps the day picture after sunset).
@@ -10,10 +10,20 @@ export function vmIsNight(hass, config) {
   return !!hass?.themes?.darkMode;
 }
 
-// The living room (200 × 80, its floor at y 80): a sofa and a floor lamp (lit at night), zoomed in from its bottom
-// right corner so that they stand beside the device. No id inside: several cards on a page cannot clash.
-export function vmSceneSvg(n) {
-  return `<svg class="vm-room" viewBox="0 0 200 80" preserveAspectRatio="xMaxYMax meet" aria-hidden="true" focusable="false"><g transform="translate(200 80) scale(1.28) translate(-200 -80)"><rect x="0" y="62" width="200" height="1.2" fill="${n ? '#3a4050' : '#e2d6c6'}"/><g fill="${n ? '#4a4470' : '#9d97e0'}"><rect x="58" y="52" width="56" height="20" rx="5"/><rect x="54" y="46" width="10" height="26" rx="4"/><rect x="108" y="46" width="10" height="26" rx="4"/></g><path d="M65 62h43M86 53v18" stroke="#fff" opacity=".42"/><rect x="70" y="49" width="11" height="10" rx="2" fill="#ecad56" transform="rotate(-12 75 54)"/><path d="M72 54l3 -3 4 3 -4 3Z" stroke="#fff" fill="none" opacity=".65"/></g>${n ? '<circle cx="127" cy="38" r="12" fill="#ffcf6e" opacity=".15"/>' : ''}<rect x="126" y="40" width="2" height="34" fill="#888"/><path d="M121 40h12l-3-8h-6z" fill="${n ? '#ffcf6e' : '#e8e0d0'}"/></g></svg>`;
+// The map on the wall, 230 × 80 (x 200 to 430), at the right of the banner and fading in after the text: a home's plan,
+// room by room, with the robot seen from above. `state`: cleaning, it goes round the living room and leaves its trail; on
+// its dock, it waits in the kitchen; elsewhere (paused, idle, an error, on its way back), it stands where it stopped. No id
+// inside: several cards on a page cannot clash.
+export function vmSceneSvg(night, state) {
+  const k = (day, dark) => (night ? dark : day);
+  const cleaning = state === 'cleaning';
+  const docked = ['docked', 'charging', 'unavailable', 'unknown'].includes(state);
+  const spot = docked ? 'dock' : state === 'returning' ? 'back' : cleaning ? 'run' : 'stop';
+  const trail = docked ? '' : `<g class="vm-trail"><path d="M400 50H356V58H414V54H360V64H390V68H354" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/><path d="M280 50H340V55H280V60H340V65H280V70H322" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/><path d="M340 58H356" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+  return `<svg class="vm-room" viewBox="200 0 230 80" preserveAspectRatio="xMaxYMax meet" aria-hidden="true" focusable="false">
+    <g transform="translate(44 6) scale(.74)"><rect x="218" y="4" width="210" height="73" fill="${k("#fff", "#aeb8c6")}" rx="3"/><rect x="222" y="8" width="62" height="34" fill="${k("#ffe3b0", "#6b5836")}" rx="1"/><rect x="288" y="8" width="58" height="34" fill="${k("#cfe3fb", "#34506f")}" rx="1"/><rect x="350" y="8" width="74" height="30" fill="${k("#d9f2de", "#335a42")}" rx="1"/><rect x="222" y="46" width="48" height="27" fill="${k("#f8d3dc", "#6b414c")}" rx="1"/><rect x="274" y="46" width="72" height="27" fill="${k("#e6dcfb", "#4a4070")}" rx="1"/><rect x="350" y="42" width="74" height="31" fill="${k("#d3f0ec", "#2f5b58")}" rx="1"/><rect x="262" y="42" width="12" height="4" fill="${k("#ece6da", "#46505f")}"/><rect x="284" y="24" width="4" height="10" fill="${k("#ece6da", "#46505f")}"/><rect x="346" y="20" width="4" height="10" fill="${k("#ece6da", "#46505f")}"/><rect x="308" y="42" width="12" height="4" fill="${k("#ece6da", "#46505f")}"/><rect x="270" y="56" width="4" height="9" fill="${k("#ece6da", "#46505f")}"/><rect x="346" y="54" width="4" height="9" fill="${k("#ece6da", "#46505f")}"/><rect x="226" y="12" width="24" height="11" fill="${k("#8fa9dc", "#4f6899")}" rx="2"/><rect x="226" y="12" width="24" height="4" fill="${k("#6f8cc8", "#3f5580")}" rx="1.5"/><rect x="300" y="20" width="24" height="12" fill="${k("#b98a5c", "#6b4d35")}" rx="1.5"/><rect x="303" y="15" width="6" height="3.5" fill="${k("#8a6038", "#4f3827")}" rx="1"/><rect x="314" y="15" width="6" height="3.5" fill="${k("#8a6038", "#4f3827")}" rx="1"/><rect x="303" y="34" width="6" height="3.5" fill="${k("#8a6038", "#4f3827")}" rx="1"/><rect x="314" y="34" width="6" height="3.5" fill="${k("#8a6038", "#4f3827")}" rx="1"/><rect x="356" y="10" width="30" height="16" fill="#fff" rx="1.5"/><rect x="358" y="12" width="10" height="12" fill="${k("#b9c8dc", "#7b8fae")}" rx="1.5"/><rect x="371" y="12" width="14" height="12" fill="#7fb0d8" rx="1"/><rect x="400" y="10" width="22" height="9" fill="${k("#a87447", "#6b4d35")}" rx="1"/><rect x="224" y="64" width="20" height="8" fill="#fff" rx="3"/><circle cx="262" cy="67" r="3.5" fill="#fff"/><rect x="396" y="62" width="26" height="9" fill="${k("#8b98a8", "#59636f")}" rx="1"/><circle cx="403" cy="66.5" r="2.6" fill="#24303d"/><circle cx="412" cy="66.5" r="2.6" fill="#24303d"/>${trail}<rect x="414" y="44" width="8" height="7" fill="#24303d" rx="1.5"/><path d="M419 45l-3 3.5h2l-1 2.5l3 -3.5h-2Z" fill="#ffd257"/>
+      <g class="vm-bot ${spot}"><circle r="15" fill="${state === 'error' ? '#ff3b30' : '#1c7ed6'}" opacity="${docked ? 0 : 0.3}"/><circle r="11.5" fill="#fff"/><circle r="10" fill="#24303d"/><circle r="7.6" fill="#4a5563"/><circle r="3.2" fill="#14191f" stroke="#8b98a8" stroke-width=".9"/><circle cy="-6.8" r="1.7" fill="#58c1ff"/></g>
+    </g></svg>`;
 }
 
 // The vacuum's device, from the device registry: its model and name pick the picture (as in ha-vacuum-card); its dock
@@ -48,10 +58,10 @@ export function vmActivity(state) {
   return null;
 }
 
-// Size and right edge of the device in the 200 × 80 scene: a robot with its dock or Clean Base (square drawing),
+// Size and right edge of the device in the 230 × 80 scene, beside the map: a robot with its dock or Clean Base (square drawing),
 // a robot on the floor (out cleaning: about the size of the robot docked in its base, so
 // that it does not dominate the banner, and room left at the right for its sway).
-export const VM_TARGETS = { base: [104, 70, 196], floor: [58, 30, 186] };
+export const VM_TARGETS = { base: [104, 72, 226], floor: [62, 32, 221] };
 export const vmPct = (v) => `${+(v * 100).toFixed(2)}%`;
 // Position of a picture in the scene (percent of the scene), its drawing standing on the floor
 export function vmPlace(svg) {
@@ -61,16 +71,40 @@ export function vmPlace(svg) {
   const [x0, y0, x1, y1] = box?.length === 4 ? box : [0, 0, W, H];
   const [bw, bh, right] = VM_TARGETS[W === H ? 'base' : 'floor'];
   const s = Math.min(bw / (x1 - x0), bh / (y1 - y0));
-  return `left:${vmPct((right - x1 * s) / 200)};top:${vmPct((80 - y1 * s) / 80)};width:${vmPct((W * s) / 200)};height:${vmPct((H * s) / 80)}`;
+  return `left:${vmPct((right - x1 * s) / 230)};top:${vmPct((80 - y1 * s) / 80)};width:${vmPct((W * s) / 230)};height:${vmPct((H * s) / 80)}`;
 }
+
+// The picture fades in right of the header's text, whatever its length and the card's width: --sf0 and --sf1 are where
+// the fade starts and ends in the picture. `limit`: the share of the picture the text may cover at most.
+export const fitScene = (root, text, limit) => {
+  const banner = root?.querySelector?.(".banner");
+  const box = banner?.querySelector?.(".vm-scene")?.getBoundingClientRect?.();
+  if (!box?.width || !banner.style?.setProperty) return;
+  let end = 0;
+  for (const n of banner.querySelectorAll(text)) {
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    end = Math.max(end, Math.min(n.getBoundingClientRect().right, range.getBoundingClientRect().right));
+  }
+  const from = Math.round(Math.min(Math.max(end - box.left - 4, 0), box.width * limit));
+  banner.style.setProperty("--sf0", `${from}px`);
+  banner.style.setProperty("--sf1", `${from + Math.round(box.width * 0.15)}px`);
+};
 
 export const VM_BANNER_STYLE = `
 ha-card.ill { padding: 0; container-type: inline-size; }
 ha-card.ill > .head { display: block; margin: 0; }
 ha-card.ill > .body { padding: 8px 10px 12px; }
-.banner { position: relative; overflow: hidden; height: 90px; background: #f4ede3; color: #0d2a45; --vm-scene-w: min(200px, 58%); }
-.banner.night { background: #2a2f3d; color: #fff; }
-.vm-scene { position: absolute; right: 0; bottom: 10px; width: var(--vm-scene-w); aspect-ratio: 5 / 2; }
+.banner { position: relative; overflow: hidden; height: 90px; background: linear-gradient(#e6eef7, #c6d5e5); color: #0d2a45; --vm-scene-w: min(200px, 58%); }
+.banner.night { background: linear-gradient(#232d3c, #303d50); color: #fff; }
+/* --vm-scene-w is the width the text leaves the picture, which fades in after it (--sf0, --sf1: see fitScene). */
+.vm-scene { position: absolute; right: 0; bottom: 10px; width: 230px; height: 80px; overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent var(--sf0, 0px), #000 var(--sf1, 34px), #000 calc(100% - var(--sf2, 0px)), transparent); mask-image: linear-gradient(90deg, transparent var(--sf0, 0px), #000 var(--sf1, 34px), #000 calc(100% - var(--sf2, 0px)), transparent); }
+.vm-bot.run { transform: translate(290px, 55px); animation: vm-run 9s linear infinite; }
+.vm-bot.stop { transform: translate(322px, 60px); }
+.vm-bot.back { transform: translate(366px, 57px); }
+.vm-bot.dock { transform: translate(406px, 53px); }
+@keyframes vm-run { 0%, 100% { transform: translate(290px, 55px); } 38% { transform: translate(334px, 55px); } 48% { transform: translate(334px, 64px); } 88% { transform: translate(290px, 64px); } }
 .vm-room { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .vm-dev { position: absolute; }
 .vm-dev img { width: 100%; height: 100%; display: block; object-fit: contain; object-position: 50% 100%; filter: drop-shadow(0 2px 3px rgba(0,0,0,.16)); }
@@ -80,8 +114,8 @@ ha-card.ill > .body { padding: 8px 10px 12px; }
   animation: vm-blink 1.4s ease-in-out infinite; }
 @keyframes vm-blink { 50% { opacity: .45; } }
 .vm-ground { position: absolute; left: 0; right: 0; bottom: 0; height: 10px;
-  background: repeating-linear-gradient(90deg, #c99a6b 0 38px, #b98a5c 38px 40px); box-shadow: inset 0 2px 0 #a97c50; }
-.night .vm-ground { background: repeating-linear-gradient(90deg, #4a3a2c 0 38px, #3e3024 38px 40px); box-shadow: inset 0 2px 0 #5c4836; }
+  background: linear-gradient(#b98a5c, #b98a5c) 0 0 / 100% 1px no-repeat, repeating-linear-gradient(90deg, #dcb077 0 40px, #c79a5f 40px 41px); }
+.night .vm-ground { background: linear-gradient(#6b5335, #6b5335) 0 0 / 100% 1px no-repeat, repeating-linear-gradient(90deg, #5b4630 0 40px, #4a3825 40px 41px); }
 .htext { position: absolute; left: 14px; top: 0; bottom: 10px; right: calc(var(--vm-scene-w) + 4px); display: flex; align-items: center; gap: 10px; min-width: 0; }
 .htext .titles { flex: 1 1 0; min-width: 0; }
 .htext .sub { font-size: 13px; color: #3b5b78; }
@@ -99,7 +133,8 @@ ha-card.ill .fs { top: 6px; left: 6px; width: 30px; height: 30px; background: #f
 ha-card.ill.night .fs { background: #1f2633; color: #e6ebf1; }
 ha-card.ill .fs:hover { background: #f1f3f6; color: #10283f; }
 ha-card.ill.night .fs:hover { background: #2a3344; color: #fff; }
+@container (max-width: 340px) { .vm-scene { width: 172.5px; height: 60px; } }
 @container (max-width: 300px) { .banner { --vm-scene-w: 44%; } }
 @container (max-width: 200px) { .vm-scene { display: none; } .htext { right: 8px; } }
-@media (prefers-reduced-motion: reduce) { .vm-alert { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .vm-alert, .vm-bot.run { animation: none; } }
 `;

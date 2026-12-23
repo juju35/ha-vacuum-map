@@ -384,7 +384,7 @@ def _grown(points: list, seen: int, first: Any, last: Any) -> bool:
 
 @dataclass
 class _LocalPath:
-    """The path of the local connection on a grid, and the parts of it that were mopped: only its new points are read."""
+    """The path of the local connection on a grid, and its mopped parts: only its new points are read."""
 
     affine: Any = None
     seen: int = 0

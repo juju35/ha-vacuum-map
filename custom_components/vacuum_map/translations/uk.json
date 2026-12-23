@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Малює карти ваших пилососів Roborock / Roomba+ / Dreame / Eufy, отримані з інтеграції Roborock / Roomba+ / Dreame / Eufy, у картці Vacuum Map. Нічого вводити не потрібно."
+        "description": "Малює карти ваших пилососів Roborock / Roomba+ / Dreame / Eufy / Narwal / Ecovacs / Valetudo, отримані з інтеграції Roborock / Roomba+ / Dreame / Eufy / Narwal / Ecovacs / Valetudo, у картці Vacuum Map. Нічого вводити не потрібно."
       }
     },
     "abort": {
-      "no_integration": "Спершу налаштуйте інтеграцію Roborock / Roomba+ / Dreame / Eufy."
+      "no_integration": "Спершу налаштуйте інтеграцію Roborock / Roomba+ / Dreame / Eufy / Narwal / Ecovacs / Valetudo."
     }
   },
   "options": {

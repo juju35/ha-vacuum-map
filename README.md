@@ -220,7 +220,7 @@ The card is plain JavaScript written as ES modules in `src/vacuum-map-card/` (en
 
 1. Bump the version in `custom_components/vacuum_map/manifest.json`, `VERSION` in `const.py` and `VACUUM_MAP_CARD_VERSION` in `src/vacuum-map-card/header.js`
 2. Add a `## <version>` section at the top of [CHANGELOG.md](https://github.com/juju35/ha-vacuum-map/blob/main/CHANGELOG.md)
-3. Push to `main`: the **Release** workflow creates the tag and the GitHub release with `vacuum_map.zip` and the changelog section as notes
+3. Merge to `main`, then run the **Release** workflow by hand (`gh workflow run release.yml`): it creates the tag and the GitHub release with `vacuum_map.zip` and the changelog section as notes
 
 ## Translations
 

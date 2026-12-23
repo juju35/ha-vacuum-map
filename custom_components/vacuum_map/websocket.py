@@ -7,8 +7,10 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 import voluptuous as vol
+from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components import websocket_api
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_track_state_change_event
 
@@ -38,11 +40,18 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_subscribe)
 
 
+def _check_read(connection: websocket_api.ActiveConnection, entity_id: str) -> None:
+    """The map shows the home and where the robot is: it follows the right to read the vacuum."""
+    if not connection.user.permissions.check_entity(entity_id, POLICY_READ):
+        raise Unauthorized(entity_id=entity_id, permission=POLICY_READ)
+
+
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/maps", vol.Required("entity_id"): cv.entity_id})
 @callback
 def ws_maps(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """The maps of a Roborock or Dreame vacuum, the selected one first (any other robot
     has one: the map it shows)."""
+    _check_read(connection, msg["entity_id"])
     if (coordinator := coordinator_for_entity(hass, msg["entity_id"])) is None:
         if (dreame_coordinator := dreame.coordinator_for_entity(hass, msg["entity_id"])) is not None:
             connection.send_result(msg["id"], dreame.list_maps(dreame_coordinator))
@@ -70,6 +79,7 @@ def ws_maps(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
 @websocket_api.async_response
 async def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Send the map, then every change of it: the geometry only when it changed, the live part each time."""
+    _check_read(connection, msg["entity_id"])
     if DOMAIN not in hass.data:
         connection.send_error(msg["id"], "not_loaded", "Vacuum Map is not set up")
         return

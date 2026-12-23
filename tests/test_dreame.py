@@ -342,3 +342,16 @@ async def test_subscribe_sends_the_app_rotation_and_a_docked_robot(
     dreame.notify()
     event = (await client.receive_json())["event"]
     assert event["geometry"]["rotation"] == 0
+
+
+async def test_the_map_follows_the_right_to_read_the_vacuum(
+    hass: HomeAssistant, hass_ws_client, hass_admin_user, setup, dreame
+) -> None:
+    client = await hass_ws_client(hass)
+    hass_admin_user.groups = []
+    for policy, allowed in (({"entity_ids": {"light.other": True}}, False), ({"entity_ids": {ENTITY: True}}, True)):
+        hass_admin_user.mock_policy({"entities": policy})
+        for command in ("maps", "subscribe"):
+            await client.send_json_auto_id({"type": f"{DOMAIN}/{command}", "entity_id": ENTITY})
+            answer = await client.receive_json()
+            assert answer["success"] is allowed, command

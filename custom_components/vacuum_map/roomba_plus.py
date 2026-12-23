@@ -212,7 +212,7 @@ def read_source(attributes: Any) -> RoomsSource | None:
     return RoomsSource(tuple(out), calibration(attributes.get("calibration_points")))
 
 
-def _fill(labels: array, width: int, height: int, ring: list[tuple[float, float]], label: int) -> None:
+def fill_polygon(labels: array, width: int, height: int, ring: list[tuple[float, float]], label: int) -> None:
     """Label the pixels whose centre is inside a polygon (even-odd), from the rows each edge crosses."""
     rows: dict[int, list[float]] = {}
     count = len(ring)
@@ -266,7 +266,7 @@ def build_grid(source: RoomsSource) -> tuple[Grid, dict[int, str], dict[int, str
     labels = array("h", [OUTSIDE]) * (width * height)
     names, icons = {}, {}
     for number, room, ring in zip(_numbers(source), source.rooms, projected, strict=True):
-        _fill(labels, width, height, [(x - left, y - top) for x, y in ring], number)
+        fill_polygon(labels, width, height, [(x - left, y - top) for x, y in ring], number)
         names[number] = room[1]
         if room[2]:
             icons[number] = room[2]

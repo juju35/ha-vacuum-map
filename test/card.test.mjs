@@ -17,8 +17,8 @@ const context = {
 };
 context.window = context;
 vm.createContext(context);
-vm.runInContext(`${source}\nthis.api = { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, VM_IROBOT_MODELS, VM_DREAME_MODELS, VM_EUFY_MODELS, vmBrandOf, vmModelDevice, vmCameraView, VM_FULL_STYLE, VM_STYLE, VM_BANNER_STYLE };`, context);
-const { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, VM_IROBOT_MODELS, VM_DREAME_MODELS, VM_EUFY_MODELS, vmBrandOf, vmModelDevice, vmCameraView } = context.api;
+vm.runInContext(`${source}\nthis.api = { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, VM_IROBOT_MODELS, VM_DREAME_MODELS, VM_EUFY_MODELS, VM_NARWAL_MODELS, VM_ECOVACS_MODELS, vmBrandOf, vmValetudoModel, vmModelDevice, vmCameraView, VM_FULL_STYLE, VM_STYLE, VM_BANNER_STYLE };`, context);
+const { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, VM_IROBOT_MODELS, VM_DREAME_MODELS, VM_EUFY_MODELS, VM_NARWAL_MODELS, VM_ECOVACS_MODELS, vmBrandOf, vmValetudoModel, vmModelDevice, vmCameraView } = context.api;
 
 test('elements and card picker entry are defined once', () => {
   assert.ok(defined['vacuum-map-card']);
@@ -225,7 +225,7 @@ test('Dreame models of the model option: the Dreame-branded ones, drawn white li
 });
 
 test('the card lists the integrations it draws a map of; any iRobot SKU draws its robot', () => {
-  assert.deepEqual([...defined['vacuum-map-card'].platforms], ['roborock', 'roomba_plus', 'dreame_vacuum', 'robovac_mqtt']);
+  assert.deepEqual([...defined['vacuum-map-card'].platforms], ['roborock', 'roomba_plus', 'dreame_vacuum', 'robovac_mqtt', 'narwal', 'ecovacs', 'valetudo']);
   // i755840 (Roomba i7+) is not offered by the editor but is a known SKU: its Clean Base is drawn
   assert.match(vmAutoSvg(vmModelDevice('i755840')), /viewBox="0 0 160 160"/);
 });
@@ -297,7 +297,7 @@ test('Eufy models of the model option: one per name, each with its own picture',
     assert.match(vmAutoSvg(vmModelDevice(value), 'vacuum'), /viewBox="0 0 160 104"/, label); // out on the floor
   }
   // No other brand is taken for Eufy
-  for (const { value } of [...VM_ROBOROCK_MODELS, ...VM_IROBOT_MODELS, ...VM_DREAME_MODELS]) assert.notEqual(vmBrandOf(value), 'eufy');
+  for (const { value } of [...VM_ROBOROCK_MODELS, ...VM_IROBOT_MODELS, ...VM_DREAME_MODELS, ...VM_NARWAL_MODELS, ...VM_ECOVACS_MODELS]) assert.notEqual(vmBrandOf(value), 'eufy');
   assert.equal(vmBrandOf('constructor'), null);
 });
 
@@ -309,4 +309,22 @@ test('a Eufy device is drawn from its model, whatever its name', () => {
   assert.equal(vmAutoSvg(device('T2352V11', 'Kitchen')), vmAutoSvg(vmModelDevice('t2352'))); // a full product code
   assert.match(vmAutoSvg(device('T2262', 'X8')), /viewBox="0 0 160 104"/); // no station
   assert.match(vmAutoSvg(device('T9999', 'Kitchen')), /viewBox="0 0 160 104"/); // a model of no table: a plain robot
+});
+
+test('Narwal and Ecovacs models: drawn from the name their integration gives', () => {
+  assert.equal(VM_NARWAL_MODELS.length, 9);
+  assert.ok(VM_NARWAL_MODELS.some((o) => o.value === 'flow 2' && o.label === 'Narwal Flow 2'));
+  for (const { value, label } of [...VM_NARWAL_MODELS, ...VM_ECOVACS_MODELS]) assert.doesNotMatch(vmAutoSvg(vmModelDevice(value)), /NaN|undefined/, label);
+  const device = (platform, model) => ({ kind: 'robot', platform, model, name: 'Kitchen', rawName: 'Kitchen', dock: {} });
+  assert.equal(vmAutoSvg(device('narwal', 'Freo Z10 Ultra')), vmAutoSvg(vmModelDevice('freo z10 ultra')));
+  assert.match(vmAutoSvg(device('narwal', 'Unknown')), /viewBox="0 0 160 160"/);
+  assert.equal(vmAutoSvg(device('ecovacs', 'DEEBOT X1 Omni')), vmAutoSvg(vmModelDevice('deebot x1 omni')));
+});
+
+test('a robot running Valetudo is drawn from its Valetudo model name', () => {
+  assert.equal(vmValetudoModel('Roborock V1'), 'rockrobo.vacuum.v1');
+  assert.equal(vmBrandOf(vmValetudoModel('Dreame D9')), 'dreame');
+  assert.equal(vmValetudoModel('Some Robot'), 'Some Robot');
+  const hass = { states: {}, entities: { 'vacuum.v': { device_id: 'r', platform: 'mqtt' } }, devices: { r: { name: 'Robot', manufacturer: 'Valetudo', model: 'Dreame D9' } } };
+  assert.equal(vmDevice(hass, 'vacuum.v').model, 'dreame.vacuum.p2009');
 });

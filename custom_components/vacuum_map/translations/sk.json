@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Kreslí mapy vašich vysávačov Roborock / Roomba+ / Dreame / Eufy, načítané z integrácie Roborock / Roomba+ / Dreame / Eufy, v karte Vacuum Map. Nie je čo zadávať."
+        "description": "Kreslí mapy vašich vysávačov Roborock / Roomba+ / Dreame / Eufy / Narwal / Ecovacs / Valetudo, načítané z integrácie Roborock / Roomba+ / Dreame / Eufy / Narwal / Ecovacs / Valetudo, v karte Vacuum Map. Nie je čo zadávať."
       }
     },
     "abort": {
-      "no_integration": "Najprv nastavte integráciu Roborock / Roomba+ / Dreame / Eufy."
+      "no_integration": "Najprv nastavte integráciu Roborock / Roomba+ / Dreame / Eufy / Narwal / Ecovacs / Valetudo."
     }
   },
   "options": {

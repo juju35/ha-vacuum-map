@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Tegner kortene over dine Roborock / Roomba+ / Dreame / Eufy-robotter, læst fra Roborock / Roomba+ / Dreame / Eufy-integrationen, i Vacuum Map-kortet. Intet at indtaste."
+        "description": "Tegner kortene over dine Roborock / Roomba+ / Dreame / Eufy / Narwal / Ecovacs / Valetudo-robotter, læst fra Roborock / Roomba+ / Dreame / Eufy / Narwal / Ecovacs / Valetudo-integrationen, i Vacuum Map-kortet. Intet at indtaste."
       }
     },
     "abort": {
-      "no_integration": "Opsæt først Roborock / Roomba+ / Dreame / Eufy-integrationen."
+      "no_integration": "Opsæt først Roborock / Roomba+ / Dreame / Eufy / Narwal / Ecovacs / Valetudo-integrationen."
     }
   },
   "options": {

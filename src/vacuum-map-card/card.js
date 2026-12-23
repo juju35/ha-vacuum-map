@@ -8,7 +8,7 @@ import { VM_FULL_STYLE, VM_STYLE } from "./styles.js";
 export class VacuumMapCard extends HTMLElement {
   // Integrations this card draws a map of: ha-vacuum-card shows it in place of their map picture only for these.
   static get platforms() {
-    return ['roborock', 'roomba_plus', 'dreame_vacuum', 'robovac_mqtt'];
+    return ['roborock', 'roomba_plus', 'dreame_vacuum', 'robovac_mqtt', 'narwal', 'ecovacs', 'valetudo'];
   }
 
   static getConfigElement() {
@@ -307,7 +307,7 @@ export class VacuumMapCard extends HTMLElement {
     }
     // `model`: a Roborock model id or an iRobot SKU to draw that model instead of the device's own (auto: the device's)
     const model = String(this._config.model || '').toLowerCase();
-    const known = model && model !== 'auto' && (Object.hasOwn(VM_MODEL_NAMES, model) || vmIrobotName(model) || vmBrandOf(model) === 'eufy');
+    const known = model && model !== 'auto' && (Object.hasOwn(VM_MODEL_NAMES, model) || vmIrobotName(model) || ['eufy', 'narwal'].includes(vmBrandOf(model)));
     const dev = known ? vmModelDevice(model) : this._dev;
     const key = `${JSON.stringify(dev)}|${vmActivity(state)}`;
     if (key !== this._artKey) {

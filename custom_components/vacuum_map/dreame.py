@@ -31,7 +31,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from .geometry import FLOOR, MM_PER_PIXEL, OUTSIDE, WALL, Geometry, Grid, geometry_payload, vectorize
+from .geometry import FLOOR, MM_PER_PIXEL, OUTSIDE, WALL, Geometry, Grid, geometry_payload, trace
 from .roomba_plus import room_at
 
 _LOGGER = logging.getLogger(__name__)
@@ -230,11 +230,7 @@ def build_grid(pixels: DreamePixels) -> Grid | None:
 
 def build_map(pixels: DreamePixels, previous: tuple[Grid, Geometry] | None = None) -> tuple[Grid, Geometry] | None:
     """The grid and its geometry (executor); the previous geometry is kept when the rooms and walls did not change."""
-    if (grid := build_grid(pixels)) is None:
-        return None
-    if previous is not None and previous[0].digest == grid.digest:
-        return grid, previous[1]
-    return grid, vectorize(grid)
+    return trace(build_grid(pixels), previous)
 
 
 def room_names(map_data: Any) -> tuple[dict[int, str], dict[int, str]]:

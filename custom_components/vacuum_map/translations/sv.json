@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Ritar kartorna för dina Roborock / Roomba+ / Dreame-robotar, lästa från Roborock / Roomba+ / Dreame-integrationen, i Vacuum Map-kortet. Inget att fylla i."
+        "description": "Ritar kartorna för dina Roborock / Roomba+ / Dreame / Eufy-robotar, lästa från Roborock / Roomba+ / Dreame / Eufy-integrationen, i Vacuum Map-kortet. Inget att fylla i."
       }
     },
     "abort": {
-      "no_integration": "Konfigurera först Roborock / Roomba+ / Dreame-integrationen."
+      "no_integration": "Konfigurera först Roborock / Roomba+ / Dreame / Eufy-integrationen."
     }
   },
   "options": {

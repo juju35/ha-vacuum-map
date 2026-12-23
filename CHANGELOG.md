@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.13.0 - 2026-12-23
+
+### Features
+- Eufy: the maps of the Eufy Clean custom integration (jeppesens/eufy-clean) are drawn like the others — rooms with the names of the Eufy app, walls and doors, the dock, no-go and no-mop zones, virtual walls, the robot and its path; obstacles and the robot's direction with the local connection (S1 Pro). Tested on simulated maps: attach the diagnostics to an issue if yours is not drawn right.
+- Eufy: 46 models drawn in the header with their station, from the model of the device or the `model` option.
+- Diagnostics: the pixels and dimensions of the map of each Eufy robot.
+
 ## 1.12.0 - 2026-12-22
 
 ### Features

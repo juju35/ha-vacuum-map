@@ -10,7 +10,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from . import dreame
+from . import dreame, eufy
+from .const import DATA_EUFY, DOMAIN
 from .geometry import parse_grid, vectorize
 from .roomba_plus import ROOMBA_PLUS, build_map, read_source, roomba_for_entity
 from .source import current_map_flag, list_maps, map_content, roborock_coordinators
@@ -35,7 +36,12 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
                 item["raw_gzip_base64"] = base64.b64encode(gzip.compress(raw)).decode()
             maps.append(item)
         devices.append({"current_map": current_map_flag(coordinator), "maps": maps})
-    return {"devices": devices, "roomba_plus": await _async_roomba_plus(hass), "dreame": await _async_dreame(hass)}
+    return {
+        "devices": devices,
+        "roomba_plus": await _async_roomba_plus(hass),
+        "dreame": await _async_dreame(hass),
+        "eufy": await _async_eufy(hass),
+    }
 
 
 async def _async_roomba_plus(hass: HomeAssistant) -> list[dict[str, Any]]:
@@ -92,4 +98,49 @@ async def _async_dreame(hass: HomeAssistant) -> list[dict[str, Any]]:
                     item["wall_rings"] = len(geometry.walls)
             maps.append(item)
         robots.append({"current_map": dreame.current_map_flag(coordinator), "maps": maps})
+    return robots
+
+
+def _packed(data: bytes) -> str:
+    return base64.b64encode(gzip.compress(data)).decode()
+
+
+async def _async_eufy(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """Each Eufy Clean robot: the pixels and dimensions of its map (no room name), and what is drawn from them."""
+    robots = []
+    for entity_id in eufy.eufy_vacuums(hass):
+        if (coordinator := eufy.coordinator_for_entity(hass, entity_id)) is None:
+            continue
+        item: dict[str, Any] = {
+            "model": getattr(coordinator, "device_model", None),
+            "connection": getattr(coordinator, "connection_type", None),
+            "receives_map": eufy.receives_map(coordinator),
+            "activity": getattr(getattr(coordinator, "data", None), "activity", None),
+            "has_map": False,
+        }
+        robots.append(item)
+        if (pixels := eufy.read_pixels(eufy.map_data_of(coordinator))) is None:
+            continue
+        item.update(
+            has_map=True,
+            dimensions=[pixels.width, pixels.height, *pixels.origin, pixels.resolution],
+            mask_dimensions=[pixels.mask_width, pixels.mask_height, *pixels.mask_origin],
+            room_ids=sorted(pixels.rooms),
+            # The floor plan only, no name: lets the card be tested on this map
+            pixels_gzip_base64=_packed(pixels.raw),
+            mask_gzip_base64=_packed(pixels.mask),
+        )
+        if (built := await hass.async_add_executor_job(eufy.build_map, pixels)) is not None:
+            grid, geometry = built
+            item["size"] = [grid.width, grid.height]
+            item["rooms"] = {number - 1: len(rings) for number, rings in geometry.rooms.items()}
+            item["wall_rings"] = len(geometry.walls)
+            live = eufy.live_payload(grid, coordinator, hass.data[DOMAIN][DATA_EUFY].track(coordinator))
+            item["live"] = {
+                "robot": live["robot"],
+                "charger": live["charger"],
+                "path_points": sum(len(line) // 2 for line in live["path"]),
+                "zones": len(live["no_go"]) + len(live["no_mop"]) + len(live["virtual_walls"]),
+                "obstacles": len(live["obstacles"]),
+            }
     return robots

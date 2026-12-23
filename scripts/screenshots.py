@@ -48,6 +48,7 @@ GALLERY = [
     {"title": "Saros 10R", "model": "roborock.vacuum.a143", "state": "cleaning"},
     {"title": "Q7 Max", "model": "roborock.vacuum.a38", "state": "cleaning"},
     {"title": "Roomba Combo j9+", "model": "c975020", "state": "docked"},
+    {"title": "Omni S1 Pro", "model": "t2080a", "state": "docked"},
 ]
 # Animated header states: one GIF each, light and dark (file, card)
 GIFS = [

@@ -28,22 +28,26 @@ export const VM_ANIM_CSS = `
   @keyframes roll { to { stroke-dashoffset: -12; } }
   @keyframes evac { from { transform: translateY(0); opacity: 0; } 20% { opacity: .95; } 85% { opacity: .8; } to { transform: translateY(-78px); opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }`;
-// Robot seen from the front, slightly from above: disc of radius r centred on (cx, cy).
-export const vmRobotShape = (cx, cy, r, turret, col) => {
+// Disc of radius r centred on (cx, cy), seen from the front, slightly from above.
+export const vmDiscShape = (cx, cy, r, col) => {
   const ry = r * 0.3, h = r * 0.2;
   let s = `<ellipse cx="${cx}" cy="${cy + h + ry * 0.35}" rx="${r * 0.98}" ry="${ry * 0.7}" opacity=".22"/>`;
   s += `<path d="M${cx - r} ${cy} v${h} a${r} ${ry} 0 0 0 ${2 * r} 0 v${-h} z" fill="${col.side}"/>`;
   s += `<ellipse cx="${cx}" cy="${cy}" rx="${r}" ry="${ry}" fill="${col.top}"/>`;
-  s += `<ellipse cx="${cx}" cy="${cy}" rx="${r * 0.97}" ry="${ry * 0.93}" fill="none" stroke="${col.rim}" stroke-width="${r * 0.02}"/>`;
+  return `${s}<ellipse cx="${cx}" cy="${cy}" rx="${r * 0.97}" ry="${ry * 0.93}" fill="none" stroke="${col.rim}" stroke-width="${r * 0.02}"/>`;
+};
+// LiDAR turret of radius tr and height th, its base at (cx, ty).
+export const vmTurretShape = (cx, ty, tr, th, col) =>
+  `<path d="M${cx - tr} ${ty} v${-th} a${tr} ${tr * 0.3} 0 0 1 ${2 * tr} 0 v${th} a${tr} ${tr * 0.3} 0 0 1 ${-2 * tr} 0 z" fill="${col.side}"/>` +
+  `<ellipse cx="${cx}" cy="${ty - th}" rx="${tr}" ry="${tr * 0.3}" fill="${col.top}"/>` +
+  `<rect x="${cx - tr * 0.55}" y="${ty - th * 0.75}" width="${tr * 1.1}" height="${th * 0.4}" rx="${th * 0.2}" fill="${col.lens}"/>`;
+// Robot of radius r centred on (cx, cy), with or without its turret.
+export const vmRobotShape = (cx, cy, r, turret, col) => {
+  const ry = r * 0.3, h = r * 0.2;
+  let s = vmDiscShape(cx, cy, r, col);
   s += `<rect x="${cx - r * 0.3}" y="${cy + h * 0.35}" width="${r * 0.6}" height="${h * 0.35}" rx="${h * 0.17}" fill="${col.lens}"/>`;
-  if (turret) {
-    const tr = r * 0.24, th = r * 0.17, ty = cy - ry * 0.25;
-    s += `<path d="M${cx - tr} ${ty} v${-th} a${tr} ${tr * 0.3} 0 0 1 ${2 * tr} 0 v${th} a${tr} ${tr * 0.3} 0 0 1 ${-2 * tr} 0 z" fill="${col.side}"/>`;
-    s += `<ellipse cx="${cx}" cy="${ty - th}" rx="${tr}" ry="${tr * 0.3}" fill="${col.top}"/>`;
-    s += `<rect x="${cx - tr * 0.55}" y="${ty - th * 0.75}" width="${tr * 1.1}" height="${th * 0.4}" rx="${th * 0.2}" fill="${col.lens}"/>`;
-  } else {
-    s += `<circle cx="${cx + r * 0.55}" cy="${cy - ry * 0.25}" r="${r * 0.04}" fill="#e3212d"/>`;
-  }
+  if (turret) s += vmTurretShape(cx, cy - ry * 0.25, r * 0.24, r * 0.17, col);
+  else s += `<circle cx="${cx + r * 0.55}" cy="${cy - ry * 0.25}" r="${r * 0.04}" fill="#e3212d"/>`;
   return s;
 };
 // `box`: the bounding box of what is drawn (x0 y0 x1 y1), so that the illustrated header sizes the device by its

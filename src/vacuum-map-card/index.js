@@ -4,6 +4,7 @@ import "./header.js";
 import "./i18n/vm-strings.js";
 import "./helpers.js";
 import "./robots.js";
+import "./eufy.js";
 import "./models.js";
 import "./banner.js";
 import "./three.js";

@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Desenează hărțile aspiratoarelor Roborock / Roomba+ / Dreame, citite din integrarea Roborock / Roomba+ / Dreame, în cardul Vacuum Map. Nimic de introdus."
+        "description": "Desenează hărțile aspiratoarelor Roborock / Roomba+ / Dreame / Eufy, citite din integrarea Roborock / Roomba+ / Dreame / Eufy, în cardul Vacuum Map. Nimic de introdus."
       }
     },
     "abort": {
-      "no_integration": "Configurați mai întâi integrarea Roborock / Roomba+ / Dreame."
+      "no_integration": "Configurați mai întâi integrarea Roborock / Roomba+ / Dreame / Eufy."
     }
   },
   "options": {

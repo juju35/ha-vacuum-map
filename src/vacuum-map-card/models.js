@@ -1,6 +1,7 @@
 // iRobot (roomba integration): the model is the robot's SKU — series letter, three digits, three digits of region
 // (020 Europe, 840 / 820 America…): R980020 → Roomba 980, i755020 → Roomba i7+ (5 or 7 as second digit: with its
 // Clean Base), c975020 → Roomba Combo j9+, m611020 → Braava jet m6. null when the model is not an iRobot SKU.
+import { VM_EUFY_NAMES, vmEufyCode, vmEufyPicture } from "./eufy.js";
 import { vmDysonSvg, vmRobotSvg, vmRoombaSvg } from "./robots.js";
 
 export const vmIrobotName = (model) => {
@@ -161,6 +162,7 @@ export const vmBrandOf = (model) => {
   if (/^(deebot|ecovacs)\b/.test(m)) return "ecovacs";
   if (VM_DYSON_MODELS.has(m)) return "dyson";
   if (vmIrobotName(m)) return "irobot";
+  if (Object.hasOwn(VM_EUFY_NAMES, vmEufyCode(m))) return "eufy";
   return /^dreame\./.test(m) ? "dreame" : null;
 };
 // Roborock models offered by the `model` option (the model id as value, as in ha-vacuum-card's `image` option), one
@@ -174,6 +176,11 @@ export const VM_ROBOROCK_MODELS = Object.entries(VM_MODEL_NAMES)
 export const VM_DREAME_MODELS = Object.entries(VM_MODEL_NAMES)
   .filter(([value, name], i, all) => vmBrandOf(value) === 'dreame' && all.findIndex(([, n]) => n === name) === i)
   .map(([value, name]) => ({ value, label: `Dreame ${name}` }))
+  .sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
+// Eufy models offered by the `model` option (Eufy Clean), by product code, one per commercial name, sorted by name.
+export const VM_EUFY_MODELS = Object.entries(VM_EUFY_NAMES)
+  .filter(([, name], i, all) => all.findIndex(([, n]) => n === name) === i)
+  .map(([value, name]) => ({ value, label: `Eufy ${name}` }))
   .sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
 // iRobot models offered by the visual editor, by SKU (the European ones); any iRobot SKU works in YAML.
 export const VM_IROBOT_MODELS = VM_IROBOT_SKUS.map((value) => ({ value, label: `iRobot ${vmIrobotName(value)}` })).sort((a, b) =>
@@ -194,6 +201,8 @@ export const vmModelName = (dev) => {
 export const vmAutoSvg = (dev, activity = null, white = undefined) => {
   const name = vmModelName(dev);
   if (dev.kind !== "robot") return null;
+  // The model names it, else the device (a robot of no table).
+  if (vmBrandOf(dev.model) === "eufy" || dev.platform === "robovac_mqtt") return vmEufyPicture(VM_EUFY_NAMES[vmEufyCode(dev.model)] || name, activity, white);
   if (vmBrandOf(dev.model) === "dyson" || dev.platform === "dyson_local") return vmDysonSvg({ visnav: /vis nav/i.test(name), white, activity });
   if (vmBrandOf(dev.model) === "irobot" || VM_IROBOT_PLATFORMS.has(dev.platform)) {
     // braava_240_ble only sets up the Braava 240, whatever its device name.

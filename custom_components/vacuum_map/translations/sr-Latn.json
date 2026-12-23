@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Crta mape vaših Roborock / Roomba+ / Dreame usisivača, pročitane iz integracije Roborock / Roomba+ / Dreame, u kartici Vacuum Map. Ništa ne treba unositi."
+        "description": "Crta mape vaših Roborock / Roomba+ / Dreame / Eufy usisivača, pročitane iz integracije Roborock / Roomba+ / Dreame / Eufy, u kartici Vacuum Map. Ništa ne treba unositi."
       }
     },
     "abort": {
-      "no_integration": "Prvo podesite integraciju Roborock / Roomba+ / Dreame."
+      "no_integration": "Prvo podesite integraciju Roborock / Roomba+ / Dreame / Eufy."
     }
   },
   "options": {

@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Kreslí mapy vašich vysavačů Roborock / Roomba+ / Dreame, načtené z integrace Roborock / Roomba+ / Dreame, v kartě Vacuum Map. Není co zadávat."
+        "description": "Kreslí mapy vašich vysavačů Roborock / Roomba+ / Dreame / Eufy, načtené z integrace Roborock / Roomba+ / Dreame / Eufy, v kartě Vacuum Map. Není co zadávat."
       }
     },
     "abort": {
-      "no_integration": "Nejprve nastavte integraci Roborock / Roomba+ / Dreame."
+      "no_integration": "Nejprve nastavte integraci Roborock / Roomba+ / Dreame / Eufy."
     }
   },
   "options": {

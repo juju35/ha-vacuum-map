@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "A Roborock / Roomba+ / Dreame integrációból olvasott Roborock / Roomba+ / Dreame porszívó-térképeket rajzolja meg a Vacuum Map kártyán. Nincs mit megadni."
+        "description": "A Roborock / Roomba+ / Dreame / Eufy integrációból olvasott Roborock / Roomba+ / Dreame / Eufy porszívó-térképeket rajzolja meg a Vacuum Map kártyán. Nincs mit megadni."
       }
     },
     "abort": {
-      "no_integration": "Előbb állítsa be a Roborock / Roomba+ / Dreame integrációt."
+      "no_integration": "Előbb állítsa be a Roborock / Roomba+ / Dreame / Eufy integrációt."
     }
   },
   "options": {

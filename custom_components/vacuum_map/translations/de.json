@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Zeichnet die Karten deiner Roborock / Roomba+ / Dreame-Sauger aus der Roborock / Roomba+ / Dreame-Integration in der Vacuum-Map-Karte. Keine Eingabe nötig."
+        "description": "Zeichnet die Karten deiner Roborock / Roomba+ / Dreame / Eufy-Sauger aus der Roborock / Roomba+ / Dreame / Eufy-Integration in der Vacuum-Map-Karte. Keine Eingabe nötig."
       }
     },
     "abort": {
-      "no_integration": "Richte zuerst die Roborock / Roomba+ / Dreame-Integration ein."
+      "no_integration": "Richte zuerst die Roborock / Roomba+ / Dreame / Eufy-Integration ein."
     }
   },
   "options": {

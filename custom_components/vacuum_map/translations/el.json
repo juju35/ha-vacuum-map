@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Σχεδιάζει τους χάρτες των σκουπών Roborock / Roomba+ / Dreame, από την ενσωμάτωση Roborock / Roomba+ / Dreame, στην κάρτα Vacuum Map. Δεν χρειάζεται να εισαγάγετε τίποτα."
+        "description": "Σχεδιάζει τους χάρτες των σκουπών Roborock / Roomba+ / Dreame / Eufy, από την ενσωμάτωση Roborock / Roomba+ / Dreame / Eufy, στην κάρτα Vacuum Map. Δεν χρειάζεται να εισαγάγετε τίποτα."
       }
     },
     "abort": {
-      "no_integration": "Ρυθμίστε πρώτα την ενσωμάτωση Roborock / Roomba+ / Dreame."
+      "no_integration": "Ρυθμίστε πρώτα την ενσωμάτωση Roborock / Roomba+ / Dreame / Eufy."
     }
   },
   "options": {

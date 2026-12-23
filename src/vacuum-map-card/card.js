@@ -1,5 +1,5 @@
 import { VM_PALETTE, vmEscape, vmRoomIcon, vmT, vmTone, vmToneColor } from "./helpers.js";
-import { VM_MODEL_NAMES, vmAutoSvg, vmIrobotName, vmModelDevice } from "./models.js";
+import { VM_MODEL_NAMES, vmAutoSvg, vmBrandOf, vmIrobotName, vmModelDevice } from "./models.js";
 import { VM_BANNER_STYLE, fitScene, vmActivity, vmDevice, vmIsNight, vmPlace, vmSceneSvg } from "./banner.js";
 import { vmInside, vmLoadThree } from "./three.js";
 import { VmScene } from "./scene.js";
@@ -8,7 +8,7 @@ import { VM_FULL_STYLE, VM_STYLE } from "./styles.js";
 export class VacuumMapCard extends HTMLElement {
   // Integrations this card draws a map of: ha-vacuum-card shows it in place of their map picture only for these.
   static get platforms() {
-    return ['roborock', 'roomba_plus', 'dreame_vacuum'];
+    return ['roborock', 'roomba_plus', 'dreame_vacuum', 'robovac_mqtt'];
   }
 
   static getConfigElement() {
@@ -307,7 +307,7 @@ export class VacuumMapCard extends HTMLElement {
     }
     // `model`: a Roborock model id or an iRobot SKU to draw that model instead of the device's own (auto: the device's)
     const model = String(this._config.model || '').toLowerCase();
-    const known = model && model !== 'auto' && (Object.hasOwn(VM_MODEL_NAMES, model) || vmIrobotName(model));
+    const known = model && model !== 'auto' && (Object.hasOwn(VM_MODEL_NAMES, model) || vmIrobotName(model) || vmBrandOf(model) === 'eufy');
     const dev = known ? vmModelDevice(model) : this._dev;
     const key = `${JSON.stringify(dev)}|${vmActivity(state)}`;
     if (key !== this._artKey) {

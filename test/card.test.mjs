@@ -17,8 +17,8 @@ const context = {
 };
 context.window = context;
 vm.createContext(context);
-vm.runInContext(`${source}\nthis.api = { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, VM_IROBOT_MODELS, VM_DREAME_MODELS, vmModelDevice, vmCameraView, VM_FULL_STYLE, VM_STYLE, VM_BANNER_STYLE };`, context);
-const { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, VM_IROBOT_MODELS, VM_DREAME_MODELS, vmModelDevice, vmCameraView } = context.api;
+vm.runInContext(`${source}\nthis.api = { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, VM_IROBOT_MODELS, VM_DREAME_MODELS, VM_EUFY_MODELS, vmBrandOf, vmModelDevice, vmCameraView, VM_FULL_STYLE, VM_STYLE, VM_BANNER_STYLE };`, context);
+const { vmRoomIcon, vmLang, vmT, vmTone, vmEscape, VM_STRINGS, vmIsNight, vmActivity, vmDevice, vmAutoSvg, vmPlace, VM_ROBOROCK_MODELS, VM_IROBOT_MODELS, VM_DREAME_MODELS, VM_EUFY_MODELS, vmBrandOf, vmModelDevice, vmCameraView } = context.api;
 
 test('elements and card picker entry are defined once', () => {
   assert.ok(defined['vacuum-map-card']);
@@ -225,7 +225,7 @@ test('Dreame models of the model option: the Dreame-branded ones, drawn white li
 });
 
 test('the card lists the integrations it draws a map of; any iRobot SKU draws its robot', () => {
-  assert.deepEqual([...defined['vacuum-map-card'].platforms], ['roborock', 'roomba_plus', 'dreame_vacuum']);
+  assert.deepEqual([...defined['vacuum-map-card'].platforms], ['roborock', 'roomba_plus', 'dreame_vacuum', 'robovac_mqtt']);
   // i755840 (Roomba i7+) is not offered by the editor but is a known SKU: its Clean Base is drawn
   assert.match(vmAutoSvg(vmModelDevice('i755840')), /viewBox="0 0 160 160"/);
 });
@@ -284,4 +284,29 @@ test('updates in a burst, or a robot going back along its path, are not replayed
   card._onEvent({ live: { path, robot: { x: 1196, y: 0 } } });
   assert.equal(card._anim.duration, 0);
   assert.equal(card._anim.segment.length, 2);
+});
+
+test('Eufy models of the model option: one per name, each with its own picture', () => {
+  assert.equal(VM_EUFY_MODELS.length, 46);
+  assert.equal(new Set(VM_EUFY_MODELS.map((o) => o.label)).size, 46);
+  assert.ok(VM_EUFY_MODELS.some((o) => o.value === 't2080a' && o.label === 'Eufy Omni S1 Pro'));
+  for (const { value, label } of VM_EUFY_MODELS) {
+    assert.equal(vmBrandOf(value), 'eufy', label);
+    const svg = vmAutoSvg(vmModelDevice(value));
+    assert.doesNotMatch(svg, /NaN|undefined/, label);
+    assert.match(vmAutoSvg(vmModelDevice(value), 'vacuum'), /viewBox="0 0 160 104"/, label); // out on the floor
+  }
+  // No other brand is taken for Eufy
+  for (const { value } of [...VM_ROBOROCK_MODELS, ...VM_IROBOT_MODELS, ...VM_DREAME_MODELS]) assert.notEqual(vmBrandOf(value), 'eufy');
+  assert.equal(vmBrandOf('constructor'), null);
+});
+
+test('a Eufy device is drawn from its model, whatever its name', () => {
+  const device = (model, name) => ({ kind: 'robot', platform: 'robovac_mqtt', model, name, rawName: name, dock: {} });
+  const s1 = vmAutoSvg(device('T2080A', 'Kitchen'));
+  assert.equal(s1, vmAutoSvg(vmModelDevice('t2080a')));
+  assert.match(s1, /viewBox="0 0 160 160"/); // with its station
+  assert.equal(vmAutoSvg(device('T2352V11', 'Kitchen')), vmAutoSvg(vmModelDevice('t2352'))); // a full product code
+  assert.match(vmAutoSvg(device('T2262', 'X8')), /viewBox="0 0 160 104"/); // no station
+  assert.match(vmAutoSvg(device('T9999', 'Kitchen')), /viewBox="0 0 160 104"/); // a model of no table: a plain robot
 });

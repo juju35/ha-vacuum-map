@@ -445,6 +445,15 @@ def _label_point(labels: list[int], width: int, label: int, cx: float, cy: float
     return (round(point[0], 1), round(point[1], 1))
 
 
+def trace(grid: Grid | None, previous: tuple[Grid, Geometry] | None = None) -> tuple[Grid, Geometry] | None:
+    """A grid and its geometry; the previous geometry is kept when the rooms and walls did not change."""
+    if grid is None:
+        return None
+    if previous is not None and previous[0].digest == grid.digest:
+        return grid, previous[1]
+    return grid, vectorize(grid)
+
+
 def geometry_payload(geometry: Geometry, names: dict[int, str], icons: dict[int, str] | None = None) -> dict[str, Any]:
     """The static part: changes only when the map itself changes. Icons when the integration gives them (Roomba+)."""
     payload = {

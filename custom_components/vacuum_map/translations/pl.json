@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Rysuje mapy odkurzaczy Roborock / Roomba+ / Dreame, odczytane z integracji Roborock / Roomba+ / Dreame, na karcie Vacuum Map. Nie trzeba nic wpisywać."
+        "description": "Rysuje mapy odkurzaczy Roborock / Roomba+ / Dreame / Eufy, odczytane z integracji Roborock / Roomba+ / Dreame / Eufy, na karcie Vacuum Map. Nie trzeba nic wpisywać."
       }
     },
     "abort": {
-      "no_integration": "Najpierw skonfiguruj integrację Roborock / Roomba+ / Dreame."
+      "no_integration": "Najpierw skonfiguruj integrację Roborock / Roomba+ / Dreame / Eufy."
     }
   },
   "options": {

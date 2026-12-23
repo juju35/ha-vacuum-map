@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+- The map is only sent to the users who may read the vacuum. Nothing changes for the usual users and administrators.
+
 ## 1.14.0 - 2026-12-23
 
 ### Features

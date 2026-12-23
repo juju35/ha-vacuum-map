@@ -10,12 +10,13 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_state_change_event
 
-from . import dreame, eufy
-from .const import DATA_CACHE, DATA_DREAME, DATA_EUFY, DATA_LIVE, DATA_ROOMBA, DATA_SUBSCRIPTIONS, DOMAIN
+from . import dreame
+from .const import DATA_CACHE, DATA_DREAME, DATA_LIVE, DATA_MAPS, DATA_ROOMBA, DATA_SUBSCRIPTIONS, DOMAIN
 from .geometry import geometry_payload
+from .pixel_map import MapReader, MapStore
+from .readers import find_reader
 from .roomba_plus import RoombaFollower, RoombaRef, read_source, roomba_for_entity
 from .roomba_plus import live_payload as roomba_live_payload
 from .source import (
@@ -40,17 +41,13 @@ def async_register(hass: HomeAssistant) -> None:
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/maps", vol.Required("entity_id"): cv.entity_id})
 @callback
 def ws_maps(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """The maps of a Roborock or Dreame vacuum, the selected one first (a Roomba+ or Eufy
-    robot has one: the map it shows)."""
+    """The maps of a Roborock or Dreame vacuum, the selected one first (any other robot
+    has one: the map it shows)."""
     if (coordinator := coordinator_for_entity(hass, msg["entity_id"])) is None:
         if (dreame_coordinator := dreame.coordinator_for_entity(hass, msg["entity_id"])) is not None:
             connection.send_result(msg["id"], dreame.list_maps(dreame_coordinator))
             return
-        if roomba_for_entity(hass, msg["entity_id"]) is not None:
-            connection.send_result(msg["id"], [{"map": 0, "name": "", "current": True}])
-            return
-        eufy_coordinator = eufy.coordinator_for_entity(hass, msg["entity_id"])
-        if eufy_coordinator is not None and eufy.receives_map(eufy_coordinator):
+        if roomba_for_entity(hass, msg["entity_id"]) is not None or find_reader(hass, msg["entity_id"]) is not None:
             connection.send_result(msg["id"], [{"map": 0, "name": "", "current": True}])
             return
         connection.send_error(msg["id"], "not_found", "No Roborock map for this entity")
@@ -83,9 +80,8 @@ async def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConn
         if (dreame_coordinator := dreame.coordinator_for_entity(hass, msg["entity_id"])) is not None:
             await _async_subscribe_dreame(hass, connection, msg, dreame_coordinator)
             return
-        eufy_coordinator = eufy.coordinator_for_entity(hass, msg["entity_id"])
-        if eufy_coordinator is not None and eufy.receives_map(eufy_coordinator):
-            await _async_subscribe_eufy(hass, connection, msg, eufy_coordinator)
+        if (reader := find_reader(hass, msg["entity_id"])) is not None:
+            await _async_subscribe_reader(hass, connection, msg, reader)
             return
         connection.send_error(msg["id"], "not_found", "No Roborock map for this entity")
         return
@@ -275,41 +271,29 @@ async def _async_subscribe_dreame(
     await _async_push()
 
 
-async def _async_subscribe_eufy(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any], coordinator: Any
+async def _async_subscribe_reader(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any], reader: MapReader
 ) -> None:
-    """A Eufy Clean robot: the map its integration decoded, sent again at each update of it or of its coordinator (the
-    geometry when the map or its room names changed, the live part when it changed)."""
-    cache: eufy.EufyCache = hass.data[DOMAIN][DATA_EUFY]
+    """A robot with one map, read by the module of its integration: the geometry sent when the map or its room names
+    changed, the live part when it changed."""
+    store: MapStore = hass.data[DOMAIN][DATA_MAPS]
     state: dict[str, Any] = {"geometry": None, "live": None, "busy": False, "again": False}
 
     async def _async_send_once() -> None:
-        result = await cache.async_get(hass, msg["entity_id"], eufy.map_data_of(coordinator))
+        result = await reader.async_read(hass, store)
         if result is None or state.get("closed"):
             return
-        grid, geometry = result
-        if not geometry.rooms:
-            return  # nothing mapped yet
-        live = eufy.live_payload(grid, coordinator, cache.track(coordinator))
-        payload = eufy.payload(geometry, eufy.room_names(coordinator))
-        if payload["id"] == state["geometry"] and live == state["live"]:
-            return  # another property of the robot changed, not its map
+        geometry, live = result
+        if not geometry["rooms"] or (geometry["id"] == state["geometry"] and live == state["live"]):
+            return  # nothing mapped yet, or another property of the robot changed
         event: dict[str, Any] = {"map": 0, "live": live}
-        if payload["id"] != state["geometry"]:
-            event["geometry"] = payload
-            state["geometry"] = payload["id"]
+        if geometry["id"] != state["geometry"]:
+            event["geometry"] = geometry
+            state["geometry"] = geometry["id"]
         state["live"] = live
         connection.send_message(websocket_api.event_message(msg["id"], event))
 
     _async_push = _pusher(state, _async_send_once, msg["entity_id"])
-    _on_update = _updater(hass, _async_push)
-    remove_coordinator = coordinator.async_add_listener(_on_update)
-    remove_signal = async_dispatcher_connect(hass, eufy.map_signal(coordinator), _on_update)
-
-    @callback
-    def remove_listener() -> None:
-        remove_coordinator()
-        remove_signal()
-
-    _register_end(hass, connection, msg, state, remove_listener, platform=eufy.EUFY)
+    remove = reader.follow(hass, _updater(hass, _async_push))
+    _register_end(hass, connection, msg, state, remove, platform=reader.platform)
     await _async_push()

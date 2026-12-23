@@ -1,7 +1,7 @@
 {
   "domain": "vacuum_map",
   "name": "Vacuum Map",
-  "after_dependencies": ["dreame_vacuum", "roborock", "robovac_mqtt", "roomba_plus"],
+  "after_dependencies": ["dreame_vacuum", "ecovacs", "mqtt", "narwal", "roborock", "robovac_mqtt", "roomba_plus"],
   "categories": ["appliances_cleaning.cleaning"],
   "codeowners": ["@juju35"],
   "config_flow": true,
@@ -12,5 +12,5 @@
   "issue_tracker": "https://github.com/juju35/ha-vacuum-map/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "1.13.0"
+  "version": "1.14.0"
 }

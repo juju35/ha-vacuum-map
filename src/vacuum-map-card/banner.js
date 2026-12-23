@@ -1,3 +1,5 @@
+import { vmValetudoModel } from "./models.js";
+
 // ── Illustrated header ("banner", 90 px) ──────────────────────────────────
 // The title on the wall at the left; at the right, the home's map on the wall and the vacuum drawn before it (the same pictures and model
 // selection as ha-vacuum-card: robot with or without its dock or Clean Base, animated by what it does), on a 10 px
@@ -31,7 +33,8 @@ export function vmSceneSvg(night, state) {
 export function vmDevice(hass, entityId) {
   const entry = hass?.entities?.[entityId];
   const d = entry?.device_id ? hass.devices?.[entry.device_id] : null;
-  const model = String(d?.model || '');
+  // A robot running Valetudo is an MQTT device, its model « Roborock S5 »
+  const model = d?.manufacturer === 'Valetudo' ? vmValetudoModel(d.model) : String(d?.model || '');
   const ids = (d?.identifiers || []).map((i) => String(i[1]));
   const dock = {};
   if (d) {

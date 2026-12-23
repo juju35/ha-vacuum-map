@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Vacuum Map",
-        "description": "Dibuja los mapas de tus robots Roborock / Roomba+ / Dreame / Eufy, leídos de la integración Roborock / Roomba+ / Dreame / Eufy, en la tarjeta Vacuum Map. No hay nada que introducir."
+        "description": "Dibuja los mapas de tus robots Roborock / Roomba+ / Dreame / Eufy / Narwal / Ecovacs / Valetudo, leídos de la integración Roborock / Roomba+ / Dreame / Eufy / Narwal / Ecovacs / Valetudo, en la tarjeta Vacuum Map. No hay nada que introducir."
       }
     },
     "abort": {
-      "no_integration": "Configura primero la integración Roborock / Roomba+ / Dreame / Eufy."
+      "no_integration": "Configura primero la integración Roborock / Roomba+ / Dreame / Eufy / Narwal / Ecovacs / Valetudo."
     }
   },
   "options": {

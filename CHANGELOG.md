@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.14.0 - 2026-12-23
+
+### Features
+- Narwal: the maps of the Narwal custom integration (sjmotew/NarwalIntegration) are drawn — rooms, walls, the dock, the robot and its path, the furniture of the app with `show_obstacles`.
+- Ecovacs: the maps of the official Ecovacs integration are drawn — rooms, walls, the dock, the robot and its path, virtual walls, no-go and no-mop zones. The map image of the robot has to be enabled.
+- Valetudo: the maps of the robots that run Valetudo, over MQTT, are drawn — rooms, walls, the dock, the robot and its path, no-go and no-mop areas, virtual walls and obstacles. Its « Map data » camera has to be enabled.
+- Narwal models drawn in the header with their station, Narwal and Ecovacs models in the `model` option.
+- Diagnostics: what the map of each of these robots is drawn from, without its room names. None was tested on a real robot: attach them to an issue if yours is not drawn right.
+
 ## 1.13.0 - 2026-12-23
 
 ### Features

@@ -39,7 +39,9 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
+from .const import DATA_EUFY, DOMAIN
 from .geometry import FLOOR, MM_PER_PIXEL, OUTSIDE, WALL, Geometry, Grid, geometry_payload, trace
+from .pixel_map import MapStore
 from .roomba_plus import room_at
 
 _LOGGER = logging.getLogger(__name__)
@@ -544,3 +546,37 @@ def live_payload(grid: Grid, coordinator: Any, track: RobotTrack | None = None) 
         "virtual_walls": _shapes(grid, getattr(map_data, "virtual_walls", None), 2),
         "obstacles": obstacles,
     }
+
+
+class EufyReader:
+    """The map of a Eufy robot."""
+
+    platform = EUFY
+
+    def __init__(self, entity_id: str, coordinator: Any) -> None:
+        self.entity_id = entity_id
+        self.coordinator = coordinator
+
+    @classmethod
+    def find(cls, hass: HomeAssistant, entity_id: str) -> EufyReader | None:
+        coordinator = coordinator_for_entity(hass, entity_id)
+        return cls(entity_id, coordinator) if coordinator is not None and receives_map(coordinator) else None
+
+    def follow(self, hass: HomeAssistant, on_update: Callable[[], None]) -> Callable[[], None]:
+        remove_coordinator = self.coordinator.async_add_listener(on_update)
+        remove_signal = async_dispatcher_connect(hass, map_signal(self.coordinator), on_update)
+
+        @callback
+        def remove() -> None:
+            remove_coordinator()
+            remove_signal()
+
+        return remove
+
+    async def async_read(self, hass: HomeAssistant, _: MapStore) -> tuple[dict[str, Any], dict[str, Any]] | None:
+        cache: EufyCache = hass.data[DOMAIN][DATA_EUFY]
+        if (built := await cache.async_get(hass, self.entity_id, map_data_of(self.coordinator))) is None:
+            return None
+        grid, geometry = built
+        live = live_payload(grid, self.coordinator, cache.track(self.coordinator))
+        return payload(geometry, room_names(self.coordinator)), live

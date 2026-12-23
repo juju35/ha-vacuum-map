@@ -2,6 +2,7 @@
 // (020 Europe, 840 / 820 America…): R980020 → Roomba 980, i755020 → Roomba i7+ (5 or 7 as second digit: with its
 // Clean Base), c975020 → Roomba Combo j9+, m611020 → Braava jet m6. null when the model is not an iRobot SKU.
 import { VM_EUFY_NAMES, vmEufyCode, vmEufyPicture } from "./eufy.js";
+import { VM_NARWAL_NAMES, vmNarwalPicture } from "./narwal.js";
 import { vmDysonSvg, vmRobotSvg, vmRoombaSvg } from "./robots.js";
 
 export const vmIrobotName = (model) => {
@@ -163,7 +164,35 @@ export const vmBrandOf = (model) => {
   if (VM_DYSON_MODELS.has(m)) return "dyson";
   if (vmIrobotName(m)) return "irobot";
   if (Object.hasOwn(VM_EUFY_NAMES, vmEufyCode(m))) return "eufy";
+  if (Object.hasOwn(VM_NARWAL_NAMES, m)) return "narwal";
   return /^dreame\./.test(m) ? "dreame" : null;
+};
+// Valetudo names a model « <manufacturer> <model> » (« Roborock S5 », « Dreame L10S Ultra »). Its robot implementations
+// give the model id of each name: the Xiaomi robots built by Dreame are « Dreame 1C », « Dreame X10+ »…, the first
+// Xiaomi robot « Roborock V1 », the MOVA robots « Dreame MOVA Z500 ». Lower-case name → model id.
+export const VM_VALETUDO_MODELS = {
+  "dreame 1c": "dreame.vacuum.mc1808",
+  "dreame 1t": "dreame.vacuum.p2041",
+  "dreame p2148": "dreame.vacuum.p2148o",
+  "dreame p2149": "dreame.vacuum.p2149o",
+  "dreame p2150": "dreame.vacuum.p2150a",
+  "dreame s10+": "dreame.vacuum.r2211o",
+  "dreame x10+": "dreame.vacuum.p2114a",
+  "dreame d9 pro+": "dreame.vacuum.p2187",
+  "roborock v1": "rockrobo.vacuum.v1",
+  "roborock m1s": "roborock.vacuum.m1s",
+  "roborock s6 maxv": "roborock.vacuum.a10",
+  "viomi v7": "viomi.vacuum.v7",
+  "viomi v8": "viomi.vacuum.v8",
+};
+// The model id of a Valetudo model name: the one above, else the one of the table with that name and that brand, so that
+// the picture follows it; an unknown model keeps its name.
+export const vmValetudoModel = (model) => {
+  const m = String(model || "").trim();
+  if (Object.hasOwn(VM_VALETUDO_MODELS, m.toLowerCase())) return VM_VALETUDO_MODELS[m.toLowerCase()];
+  const [brand, ...rest] = m.toLowerCase().split(/\s+/);
+  const id = Object.keys(VM_MODEL_NAMES).find((k) => VM_MODEL_NAMES[k].toLowerCase() === rest.join(" ") && vmBrandOf(k) === brand);
+  return id || m;
 };
 // Roborock models offered by the `model` option (the model id as value, as in ha-vacuum-card's `image` option), one
 // per commercial name, sorted by name.
@@ -182,6 +211,11 @@ export const VM_EUFY_MODELS = Object.entries(VM_EUFY_NAMES)
   .filter(([, name], i, all) => all.findIndex(([, n]) => n === name) === i)
   .map(([value, name]) => ({ value, label: `Eufy ${name}` }))
   .sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
+// Narwal and Ecovacs models offered by the `model` option, by the name their integration gives.
+export const VM_NARWAL_MODELS = Object.entries(VM_NARWAL_NAMES).map(([value, name]) => ({ value, label: `Narwal ${name}` }));
+export const VM_ECOVACS_MODELS = Object.entries(VM_MODEL_NAMES)
+  .filter(([value]) => vmBrandOf(value) === 'ecovacs')
+  .map(([value, name]) => ({ value, label: `Ecovacs ${name}` }));
 // iRobot models offered by the visual editor, by SKU (the European ones); any iRobot SKU works in YAML.
 export const VM_IROBOT_MODELS = VM_IROBOT_SKUS.map((value) => ({ value, label: `iRobot ${vmIrobotName(value)}` })).sort((a, b) =>
   a.label.localeCompare(b.label, "en", { numeric: true })
@@ -201,6 +235,7 @@ export const vmModelName = (dev) => {
 export const vmAutoSvg = (dev, activity = null, white = undefined) => {
   const name = vmModelName(dev);
   if (dev.kind !== "robot") return null;
+  if (vmBrandOf(dev.model) === "narwal" || dev.platform === "narwal") return vmNarwalPicture(VM_NARWAL_NAMES[String(dev.model || "").toLowerCase()] || name, activity);
   // The model names it, else the device (a robot of no table).
   if (vmBrandOf(dev.model) === "eufy" || dev.platform === "robovac_mqtt") return vmEufyPicture(VM_EUFY_NAMES[vmEufyCode(dev.model)] || name, activity, white);
   if (vmBrandOf(dev.model) === "dyson" || dev.platform === "dyson_local") return vmDysonSvg({ visnav: /vis nav/i.test(name), white, activity });
@@ -221,7 +256,7 @@ export const vmAutoSvg = (dev, activity = null, white = undefined) => {
   }
   return vmRobotSvg({
     turret: !/saros|essential|\b(e\d|c1|1c)\b/i.test(name),
-    white: white ?? (/\bq\s?(revo|\d)|\bmi robot/i.test(name) || ["xiaomi", "dreame", "ecovacs"].includes(vmBrandOf(dev.model))),
+    white: white ?? (/\bq\s?(revo|\d)|\bmi robot/i.test(name) || (["xiaomi", "dreame", "ecovacs"].includes(vmBrandOf(dev.model)) || dev.platform === "ecovacs")),
     dock: Object.keys(dev.dock || {}).length > 0 || /ultra|plus|\+|saros|q\s?revo|omni|self-cleaning|\bg\d\d/i.test(name),
     activity,
   });

@@ -124,11 +124,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Roomba+ robots are followed from now on, whether a card is open or not: their path is complete when one opens
     await hass.data[DOMAIN][DATA_ROOMBA].async_load()
     hass.data[DOMAIN][DATA_ROOMBA].start()
+    # So are the Eufy robots: Eufy Clean keeps their path in pixels of a map that changes
+    for loaded in hass.config_entries.async_entries(EUFY):
+        if loaded.state is ConfigEntryState.LOADED:
+            hass.data[DOMAIN][DATA_EUFY].follow(hass, loaded.entry_id)
 
     @callback
     def _entry_changed(change: ConfigEntryChange, changed: ConfigEntry) -> None:
         """A Roborock, Roomba+, Dreame Vacuum or Eufy Clean entry unloads: its coordinators or entities are gone,
         the cards subscribe again."""
+        if changed.domain == EUFY:
+            if changed.state is ConfigEntryState.LOADED:
+                hass.data[DOMAIN][DATA_EUFY].follow(hass, changed.entry_id)
+            else:
+                hass.data[DOMAIN][DATA_EUFY].unfollow(changed.entry_id)
         if changed.domain in (ROBOROCK, ROOMBA_PLUS, DREAME, EUFY) and changed.state is not ConfigEntryState.LOADED:
             # Its maps go with it: none is kept from one load to the next
             if cache := hass.data[DOMAIN].get({DREAME: DATA_DREAME, EUFY: DATA_EUFY}.get(changed.domain)):
@@ -156,6 +165,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         live.stop()
     if follower := hass.data.get(DOMAIN, {}).get(DATA_ROOMBA):
         follower.stop()
+    if eufy := hass.data.get(DOMAIN, {}).get(DATA_EUFY):
+        eufy.unfollow()
     hass.data.pop(DOMAIN, None)
     return True
 

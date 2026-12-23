@@ -15,7 +15,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.vacuum_map import eufy as module
 from custom_components.vacuum_map.const import DATA_EUFY, DOMAIN
-from custom_components.vacuum_map.eufy import build_grid, live_payload, payload, read_pixels
+from custom_components.vacuum_map.eufy import RobotTrack, build_grid, live_payload, payload, read_pixels
 from custom_components.vacuum_map.geometry import FLOOR, OUTSIDE, WALL, vectorize
 
 from .eufy_maps import (
@@ -87,6 +87,66 @@ def test_map_grown_since_the_rooms_were_saved(sign: int) -> None:
     grid = build_grid(read_pixels(data))
     expected = build_grid(read_pixels(map_data(raw_pixels=realtime(apartment()))))
     assert [_at(grid, x + 6, y) for y in range(HEIGHT) for x in range(WIDTH)] == expected.labels
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+@pytest.mark.parametrize("columns", [4, 7, 14])
+def test_map_grown_with_little_of_the_home_seen(columns: int, sign: int) -> None:
+    """The robot has only been in the first columns: its walls tell where the rooms are, those not seen yet stay."""
+    seen = [[pixel if x < columns else (60, 0) for x, pixel in enumerate(row)] for row in apartment()]
+    data = map_data(
+        raw_pixels=realtime([[(60, 0)] * 2 + row for row in seen]), width=WIDTH + 2, origin_x=ORIGIN[0] - sign * 10
+    )
+    grid = build_grid(read_pixels(data))
+    expected = build_grid(read_pixels(map_data()))
+    assert [_at(grid, x + 2, y) for y in range(HEIGHT) for x in range(WIDTH)] == expected.labels
+
+
+def test_dock_and_trail_stay_in_place_when_the_map_grows() -> None:
+    robot = FakeEufyCoordinator()
+    track = RobotTrack()
+    track.update(robot)
+    # 4 columns more at the left, with two new points: one in pixels of the map before, one of the map now
+    rows = [[(60, 0)] * 4 + row for row in apartment()]
+    left = ORIGIN[0] - 20
+    robot._map_data = map_data(
+        room_pixels=mask(rows), width=WIDTH + 4, room_outline_width=WIDTH + 4, origin_x=left, room_outline_origin_x=left
+    )
+    robot._robot_trail += [(12, 8), (16, 7)]
+    robot._robot_pixel = (16, 7)
+    live = live_payload(build_grid(read_pixels(robot._map_data)), robot, track)
+    assert live["charger"] == {"x": 6.5, "y": 9.5}  # 2.5 before
+    assert live["path"] == [[12.5, 7.5, 16.5, 7.5, 16.5, 2.5, 16.5, 3.5, 16.5, 4.5]]
+    assert live["robot"] == {"x": 16.5, "y": 4.5}
+    # A new cleaning, docked elsewhere: started again, in pixels of the map now
+    robot._robot_trail = [(5, 5), (8, 5)]
+    robot._dock_pixel = (5, 5)
+    live = live_payload(build_grid(read_pixels(robot._map_data)), robot, track)
+    assert live["path"] == [[5.5, 6.5, 8.5, 6.5]] and live["charger"] == {"x": 5.5, "y": 6.5}
+
+
+def test_local_path_goes_on() -> None:
+    """Only the new points are read, and what was sent before does not change."""
+    state = local_state()
+    robot = FakeEufyCoordinator(p2p=SimpleNamespace(state=state))
+    grid = build_grid(read_pixels(robot._map_data))
+    track = RobotTrack()
+    before = live_payload(grid, robot, track)
+    sent = [line[:] for line in before["path"]]
+    state.path += [(10, 5, 1), (10, 10, 1)]
+    after = live_payload(grid, robot, track)
+    assert before["path"] == sent and after["path"] != sent
+    whole = live_payload(grid, robot)
+    assert (after["path"], after["mop_path"]) == (whole["path"], whole["mop_path"])
+    state.path = [(0, 0, 0x10), (5, 0, 0)]
+    assert live_payload(grid, robot, track)["path"] == [[10.5, 5.5, 11.5, 5.5]]
+
+
+def test_rooms_without_a_name() -> None:
+    """Numbered from 1: called by their number, the one of the `rooms` option."""
+    data = map_data(room_names={}, room_pixels=mask(apartment(), shift=1))
+    geometry = payload(vectorize(build_grid(read_pixels(data))), {})
+    assert [(room["id"], room["name"]) for room in geometry["rooms"]] == [(1, "Room 1"), (2, "Room 2")]
 
 
 def test_mask_larger_than_the_map_is_cut() -> None:
@@ -259,6 +319,24 @@ async def test_map_arriving_after_the_card(hass: HomeAssistant, hass_ws_client, 
     eufy._map_data = map_data()
     async_dispatcher_send(hass, SIGNAL)
     assert "geometry" in (await client.receive_json())["event"]
+
+
+async def test_followed_without_a_card(hass: HomeAssistant, setup, eufy) -> None:
+    track = hass.data[DOMAIN][DATA_EUFY].track(eufy)
+    assert len(track.trail) == 3
+    eufy._robot_trail.append((12, 8))
+    async_dispatcher_send(hass, SIGNAL)
+    await hass.async_block_till_done()
+    assert len(track.trail) == 4
+    # Unloaded: no longer followed, and again once loaded
+    for state, points in ((ConfigEntryState.NOT_LOADED, 4), (ConfigEntryState.LOADED, 6)):
+        eufy.entry.mock_state(hass, state)
+        async_dispatcher_send(hass, SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange.UPDATED, eufy.entry)
+        await hass.async_block_till_done()
+        eufy._robot_trail.append((12, 7))
+        async_dispatcher_send(hass, SIGNAL)
+        await hass.async_block_till_done()
+        assert len(track.trail) == points
 
 
 async def test_unload_resets_subscriptions_and_the_cache(hass: HomeAssistant, hass_ws_client, setup, eufy) -> None:

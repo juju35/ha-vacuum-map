@@ -290,7 +290,7 @@ async def _async_subscribe_eufy(
         grid, geometry = result
         if not geometry.rooms:
             return  # nothing mapped yet
-        live = eufy.live_payload(grid, coordinator)
+        live = eufy.live_payload(grid, coordinator, cache.track(coordinator))
         payload = eufy.payload(geometry, eufy.room_names(coordinator))
         if payload["id"] == state["geometry"] and live == state["live"]:
             return  # another property of the robot changed, not its map

@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from . import dreame, eufy
+from .const import DATA_EUFY, DOMAIN
 from .geometry import parse_grid, vectorize
 from .roomba_plus import ROOMBA_PLUS, build_map, read_source, roomba_for_entity
 from .source import current_map_flag, list_maps, map_content, roborock_coordinators
@@ -134,7 +135,7 @@ async def _async_eufy(hass: HomeAssistant) -> list[dict[str, Any]]:
             item["size"] = [grid.width, grid.height]
             item["rooms"] = {number - 1: len(rings) for number, rings in geometry.rooms.items()}
             item["wall_rings"] = len(geometry.walls)
-            live = eufy.live_payload(grid, coordinator)
+            live = eufy.live_payload(grid, coordinator, hass.data[DOMAIN][DATA_EUFY].track(coordinator))
             item["live"] = {
                 "robot": live["robot"],
                 "charger": live["charger"],

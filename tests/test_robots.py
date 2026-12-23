@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import gzip
 import sys
+import tracemalloc
 from datetime import timedelta
 from types import ModuleType, SimpleNamespace
 from typing import Any
@@ -21,7 +22,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 from custom_components.vacuum_map import ecovacs, narwal, valetudo
 from custom_components.vacuum_map.const import DOMAIN
 from custom_components.vacuum_map.geometry import FLOOR, OUTSIDE, WALL
-from custom_components.vacuum_map.pixel_map import payload, pixel_grid
+from custom_components.vacuum_map.pixel_map import MapStore, payload, pixel_grid
 
 from .robot_maps import (
     HEIGHT,
@@ -73,6 +74,48 @@ def test_narwal_pixels() -> None:
     assert built.grid.width == round(WIDTH * 1.2)
 
 
+def _doorway(built) -> list[int]:
+    """The wall between the two rooms, from the top to the bottom."""
+    return [_at(built, 11, y) for y in range(1, HEIGHT - 1)]
+
+
+@pytest.mark.parametrize(
+    ("resolution", "unit"), [(50, 1), (60, 1), (60, 60 / 100), (60, 60 / 10)], ids=["pixels", "60 mm", "dm", "cm"]
+)
+def test_narwal_doors_are_opened(resolution: int, unit: float) -> None:
+    """A robot may mark the border of its rooms across the doorways too: the doors it lists are opened, whatever the
+    unit it gives them in."""
+    rows = home()
+    for y in (4, 5, 6):
+        rows[y][11] = -1
+    # The door is 3 pixels of the 12th column, rows 4 to 6 from the top: 5 to 7 from the bottom, plus the map's origin
+    ends = [{"1": (11 - 100) * unit, "2": (y - 55) * unit} for y in (5, 7)]
+    state = narwal_state(compressed_map=narwal_pixels(rows), resolution=resolution)
+    closed = narwal.build(narwal.read_pixels(state.map_data))
+    state.map_data.raw = {"11": {"1": 1, "2": 2, "3": ends[0], "4": ends[1]}}
+    opened = narwal.build(narwal.read_pixels(state.map_data))
+    if resolution == 50:
+        assert set(_doorway(closed)) == {WALL}
+        assert [y for y, label in enumerate(_doorway(opened), start=1) if label > 0] == [4, 5, 6]
+    assert sum(label > 0 for label in opened.grid.labels) > sum(label > 0 for label in closed.grid.labels)
+
+
+def test_narwal_doors_that_fit_nothing_are_left() -> None:
+    state = narwal_state()
+    plain = narwal.build(narwal.read_pixels(state.map_data)).grid.digest
+    far = {"1": 1, "2": 2, "3": [{"1": 9000.0, "2": 9000.0}, {"1": 9001.0, "2": 9000.0}]}
+    for raw in ({}, {"11": 5}, {"11": [far]}, {"11": [{"1": 1, "2": 2}]}, {"11": [{"3": {"1": b"x", "2": 1}}]}):
+        state.map_data.raw = raw
+        assert narwal.build(narwal.read_pixels(state.map_data)).grid.digest == plain, raw
+
+
+def test_narwal_coordinates() -> None:
+    coordinate = narwal._coordinate
+    assert coordinate(1.5) == 1.5 and coordinate(-3) == -3 and coordinate((1 << 64) - 89) == -89
+    assert coordinate(0x3FC00000) == 1.5  # the bits of a float
+    assert coordinate(True) is None and coordinate("1") is None and coordinate(float("nan")) is None
+
+
 def test_narwal_unusable_maps() -> None:
     assert narwal.read_pixels(None) is None
     assert narwal.read_pixels(narwal_state(compressed_map=b"").map_data) is None
@@ -120,6 +163,34 @@ def test_valetudo_unusable_pictures() -> None:
     assert (
         valetudo.build(valetudo_png(valetudo_map(layers=[{"type": "wall", "compressedPixels": ["a", 1, 1]}]))) is None
     )
+
+
+def test_valetudo_map_too_large_is_refused_before_it_is_made() -> None:
+    far = {"type": "segment", "metaData": {"segmentId": "1"}, "compressedPixels": [0, 0, 1, 7999, 7999, 1]}
+    tracemalloc.start()
+    assert valetudo.build(valetudo_png(valetudo_map(layers=[far]))) is None
+    assert tracemalloc.get_traced_memory()[1] < 10_000_000
+    tracemalloc.stop()
+
+
+def test_valetudo_broken_positions_are_left_out() -> None:
+    data = valetudo_map()
+    data["entities"] = [{"type": "robot_position", "points": [float("nan"), 1]}, {"type": "path", "points": "ab"}]
+    live = valetudo.live(valetudo.build(valetudo_png(data)))
+    assert live["robot"] is None and live["path"] == []
+
+
+async def test_a_broken_map_is_not_drawn(hass: HomeAssistant, caplog) -> None:
+    """An error in what was sent is no error in the logs: told once, then nothing until another map comes."""
+    store = MapStore()
+    broken = valetudo_png(valetudo_map(pixelSize=float("nan")))
+    source = ecovacs.EcovacsSource('<svg><image href="data:image/png;base64,AAAA"/></svg>', b"", (), 0)
+    for _ in range(2):
+        assert await store.async_get(hass, "valetudo:vacuum.a", broken, valetudo.build) is None
+        assert await store.async_get(hass, "ecovacs:vacuum.b", source, ecovacs.build) is None
+    assert [r.levelname for r in caplog.records if "cannot be drawn" in r.message] == ["WARNING"] * 2
+    assert not [r for r in caplog.records if r.levelname == "ERROR"]
+    assert await store.async_get(hass, "valetudo:vacuum.a", valetudo_png(valetudo_map()), valetudo.build)
 
 
 # --- Ecovacs
@@ -313,6 +384,24 @@ async def test_valetudo_live(hass: HomeAssistant, hass_ws_client, setup, robots)
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=2))
     event = (await client.receive_json())["event"]
     assert "geometry" not in event and event["live"]["robot"]["x"] == 8.0
+
+
+async def test_valetudo_follows_a_change_of_the_interval(hass: HomeAssistant, hass_ws_client, setup, robots) -> None:
+    client = await hass_ws_client(hass)
+    await _subscribe(client, "vacuum.mqtt")
+    looked = []
+
+    async def picture() -> bytes:
+        looked.append(1)
+        return robots.camera.image
+
+    robots.camera.async_camera_image = picture
+    hass.config_entries.async_update_entry(setup, options={"live_interval": 30})
+    now = dt_util.utcnow()
+    for seconds, times in ((2, 1), (12, 1), (40, 2)):
+        async_fire_time_changed(hass, now + timedelta(seconds=seconds))
+        await hass.async_block_till_done()
+        assert len(looked) == times, seconds
 
 
 async def test_valetudo_camera_without_a_map_yet(hass: HomeAssistant, hass_ws_client, setup, robots) -> None:

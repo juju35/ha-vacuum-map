@@ -163,6 +163,9 @@ async def _async_raw(hass: HomeAssistant, reader: Any) -> dict[str, Any] | None:
         return {
             "dimensions": [pixels.width, pixels.height, pixels.resolution],
             "room_ids": [number for number, _ in pixels.names],
+            "origin": list(pixels.origin),
+            # As the robot sends them: how is not documented
+            "doors": repr(reader.raw_doors())[:4000],
             "pixels_gzip_base64": _packed(pixels.data),
         }
     if isinstance(reader, ValetudoReader):

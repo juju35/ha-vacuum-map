@@ -13,24 +13,24 @@ The JSON (version 2 of Valetudo's map format): `pixelSize` (cm), `layers` (`type
 from __future__ import annotations
 
 import json
+import math
 import zlib
 from collections.abc import Callable
-from datetime import timedelta
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_call_later
 
 from .const import DATA_LIVE, DOMAIN
 from .geometry import FLOOR, OUTSIDE, WALL
 from .pixel_map import (
     MAX_BYTES,
-    MAX_SIDE,
     BuiltMap,
     MapStore,
     built_map,
+    fits,
     image_line,
     image_point,
     live_part,
@@ -42,6 +42,8 @@ from .pixel_map import (
 VALETUDO = "valetudo"
 MQTT = "mqtt"
 MANUFACTURER = "Valetudo"
+# Pixels of a map (finer than 5 cm, a large home has more)
+MAX_PIXELS = 4000 * 4000
 CHUNK = b"ValetudoMap\x00\x00"
 
 
@@ -133,7 +135,7 @@ def build(image: bytes, previous: BuiltMap | None = None) -> BuiltMap | None:
     every = [run for _, _, runs in layers for run in runs]
     left, top = min(x for x, _, _ in every), min(y for _, y, _ in every)
     width, height = max(x + count for x, _, count in every) - left, max(y for _, y, _ in every) - top + 1
-    if width <= 0 or not 0 < width * height <= (MAX_SIDE * 4) ** 2:
+    if not fits(width, height, pixel_cm * 10) or width * height > MAX_PIXELS:
         return None
 
     # Segments by their number; one without a usable number takes one that is free
@@ -174,6 +176,8 @@ def _points(entity: dict[str, Any], pixel_cm: float, left: int, top: int) -> lis
     try:
         numbers = [float(value) for value in values or []]
     except (TypeError, ValueError):
+        return []
+    if not all(map(math.isfinite, numbers)):
         return []
     pairs = zip(numbers[::2], numbers[1::2], strict=False)
     return [(x / pixel_cm - left, y / pixel_cm - top) for x, y in pairs]
@@ -225,11 +229,26 @@ class ValetudoReader:
         return cls(entity_id, camera) if camera else None
 
     def follow(self, hass: HomeAssistant, on_update: Callable[[], None]) -> Callable[[], None]:
+        live = hass.data[DOMAIN][DATA_LIVE]
+        cancel: list[Callable[[], None]] = []
+
         @callback
         def look(_: Any) -> None:
             on_update()
+            wait()
 
-        return async_track_time_interval(hass, look, timedelta(seconds=hass.data[DOMAIN][DATA_LIVE].interval))
+        @callback
+        def wait() -> None:
+            # The option is read each time: a change applies at once
+            cancel[:] = [async_call_later(hass, live.interval, look)]
+
+        @callback
+        def remove() -> None:
+            for stop in cancel:
+                stop()
+
+        wait()
+        return remove
 
     async def async_image(self, hass: HomeAssistant) -> bytes | None:
         """What the camera last received. Read from the entity: the camera integration's own function needs libraries

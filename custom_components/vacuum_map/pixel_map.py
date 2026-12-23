@@ -55,16 +55,20 @@ def number_rooms(ids: Iterable[int]) -> dict[int, int]:
     return dict(enumerate(sorted(set(ids)), start=1))
 
 
+def fits(width: int, height: int, pixel_mm: float) -> bool:
+    """Whether a map can be drawn, before anything of its size is made: neither empty nor more than 100 m across."""
+    side = MAX_SIDE * MM_PER_PIXEL
+    return width > 0 and height > 0 and 0 < width * pixel_mm <= side and height * pixel_mm <= side
+
+
 def pixel_grid(labels: Sequence[int], width: int, height: int, pixel_mm: float, vector: bool = False) -> Grid | None:
     """The grid of labels given rows top-down, at 50 mm a pixel like the Roborock maps (resampled when its pixels have
     another size), so that the same cleaning and tracing apply. Its `to_image` takes positions in pixels of the map
     given, from its top left corner. Without any room (a first clean), the whole floor is one."""
+    if not fits(width, height, pixel_mm) or len(labels) < width * height:
+        return None
     scale = pixel_mm / MM_PER_PIXEL
-    if width <= 0 or height <= 0 or scale <= 0 or len(labels) < width * height:
-        return None
     out_w, out_h = max(1, round(width * scale)), max(1, round(height * scale))
-    if out_w > MAX_SIDE or out_h > MAX_SIDE:
-        return None
     if scale == 1:
         out = list(labels[: width * height])
     else:
@@ -159,7 +163,11 @@ class MapStore:
         known = self._maps.get(key)
         if known is not None and known[0] == source:
             return known[1]
-        built = await hass.async_add_executor_job(build, source, known[1] if known else None)
+        try:
+            built = await hass.async_add_executor_job(build, source, known[1] if known else None)
+        except Exception:  # noqa: BLE001 - what another integration or a robot sent: a broken map is not drawn
+            _LOGGER.debug("Could not read the map of %s", key, exc_info=True)
+            built = None
         self._maps[key] = (source, built)
         if built is None and key not in self._warned:
             self._warned.add(key)

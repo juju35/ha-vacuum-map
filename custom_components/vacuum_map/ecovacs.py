@@ -21,6 +21,7 @@ import base64
 import io
 import json
 import logging
+import math
 import re
 import sys
 from array import array
@@ -332,7 +333,7 @@ def live(built: BuiltMap) -> dict[str, Any]:
     grid = built.grid
 
     def spot(point: Point | None) -> dict[str, float] | None:
-        if point is None:
+        if point is None or not all(map(math.isfinite, point)):
             return None
         x, y = image_point(grid, point[0] - left, point[1] - top)
         return {"x": x, "y": y}

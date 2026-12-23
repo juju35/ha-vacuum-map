@@ -7,6 +7,8 @@ coordinator: no extra traffic. Duck typed (no import of the integration), from `
   (mm a pixel, 60), `origin_x`, `origin_y`, `dock_x`, `dock_y` (pixels of the map), `rooms`, `obstacles` (furniture);
 - `map_display_data` (`MapDisplayData`): the robot (`robot_x`, `robot_y`, `robot_heading` in degrees) and the path of
   the current clean (`trajectory_points()`, `trajectory_breaks`), in pixels of the map plus its origin.
+The type 0x10 marks the border of a room, which may run across its doorways: the doors the map lists (field 11 of
+`map_data.raw`: two ends each) are opened in it, when they fall on such borders (see `door_ends`).
 Row 0 is the bottom one, a position is that of the centre of its pixel. The coordinator calls its listeners at each
 message of the robot (about every 1.5 s while it cleans).
 """
@@ -14,6 +16,7 @@ message of the robot (about every 1.5 s while it cleans).
 from __future__ import annotations
 
 import math
+import struct
 import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -30,6 +33,7 @@ from .pixel_map import (
     BuiltMap,
     MapStore,
     built_map,
+    fits,
     image_line,
     image_point,
     live_part,
@@ -44,7 +48,11 @@ MAP_ROTATION = "map_rotation"
 # Not the floor of no room (0x20), which has no wall bit nor room either
 NO_ROOM_OBSTACLE = 0x28
 WALL_TYPE = 0x10
-MAX_PIXELS = 4000 * 4000
+MAX_DOORS = 200
+# How far from the line of a door its opening goes, in pixels
+DOOR_REACH = 2
+MAX_DOOR_MM = 4000
+Point = tuple[float, float]
 
 
 @dataclass(frozen=True)
@@ -56,6 +64,46 @@ class NarwalPixels:
     height: int
     resolution: float
     names: tuple[tuple[int, str], ...]
+    origin: Point = (0.0, 0.0)
+    # The two ends of each door, as the robot sends them
+    doors: tuple[tuple[Point, Point], ...] = ()
+
+
+def _coordinate(value: Any) -> float | None:
+    """A coordinate of a decoded protobuf message: a float, the bits of one, or an integer (signed)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if isinstance(value, int):
+        if value >= 1 << 63:
+            value -= 1 << 64
+        elif 1_000_000 < value < 1 << 32:
+            value = struct.unpack("<f", struct.pack("<I", value))[0]
+    return float(value) if math.isfinite(value) else None
+
+
+def _nested_points(value: Any) -> list[Point]:
+    """The points (fields 1 and 2) inside a decoded message."""
+    if isinstance(value, list):
+        return [point for item in value for point in _nested_points(item)]
+    if not isinstance(value, dict):
+        return []
+    x, y = _coordinate(value.get("1")), _coordinate(value.get("2"))
+    if x is not None and y is not None:
+        return [(x, y)]
+    return [point for item in value.values() for point in _nested_points(item)]
+
+
+def read_doors(map_data: Any) -> tuple[tuple[Point, Point], ...]:
+    """The doors of a map: each a pair of rooms and two ends."""
+    raw = getattr(map_data, "raw", None)
+    items = raw.get("11") if isinstance(raw, dict) else None
+    doors = []
+    for item in items if isinstance(items, list) else [items]:
+        # The rooms of a door are fields 1 and 2 as well: only what is inside its fields is a point
+        points = _nested_points(list(item.values())) if isinstance(item, dict) else []
+        if len(points) == 2:
+            doors.append((points[0], points[1]))
+    return tuple(doors[:MAX_DOORS])
 
 
 def read_pixels(map_data: Any) -> NarwalPixels | None:
@@ -67,11 +115,12 @@ def read_pixels(map_data: Any) -> NarwalPixels | None:
             height=int(map_data.height),
             resolution=float(map_data.resolution or 60),
             names=tuple(sorted(names)),
+            origin=(_number(getattr(map_data, "origin_x", 0)) or 0.0, _number(getattr(map_data, "origin_y", 0)) or 0.0),
+            doors=read_doors(map_data),
         )
     except (AttributeError, TypeError, ValueError):
         return None
-    drawable = pixels.data and pixels.width > 0 and pixels.height > 0 and pixels.width * pixels.height <= MAX_PIXELS
-    return pixels if drawable else None
+    return pixels if pixels.data and fits(pixels.width, pixels.height, pixels.resolution) else None
 
 
 def _varints(data: bytes) -> list[int]:
@@ -92,6 +141,60 @@ def _varints(data: bytes) -> list[int]:
             values.append(value)
             value = shift = 0
     return values
+
+
+def door_ends(pixels: NarwalPixels, border: Callable[[int, int], bool]) -> list[tuple[Point, Point]]:
+    """The ends of the doors in pixels of the map. The unit they are sent in is not documented (that of the dock,
+    decimetres or centimetres): it is the one that puts nearly all of them on the borders of rooms; else none is
+    used."""
+
+    def on_border(point: Point) -> bool:
+        x, y = round(point[0]), round(point[1])
+        return any(border(x + dx, y + dy) for dx in range(-2, 3) for dy in range(-2, 3))
+
+    best: list[tuple[Point, Point]] = []
+    most = 0.0
+    for factor in (1.0, 100 / pixels.resolution, 10 / pixels.resolution):
+        ends = [
+            tuple((x * factor - pixels.origin[0], y * factor - pixels.origin[1]) for x, y in door)
+            for door in pixels.doors
+        ]
+        share = sum(on_border(point) for door in ends for point in door) / max(1, 2 * len(ends))
+        if share > most:
+            best, most = ends, share  # type: ignore[assignment]
+    return best if most >= 0.8 else []
+
+
+def open_doors(pixels: NarwalPixels, values: list[int]) -> dict[int, int]:
+    """The room of the pixels that a door opens in the borders and obstacles, by their place in the map."""
+    width, height = pixels.width, pixels.height
+
+    def border(x: int, y: int) -> bool:
+        return 0 <= x < width and 0 <= y < height and bool(values[y * width + x] & WALL_TYPE)
+
+    def room(x: int, y: int) -> int:
+        return values[y * width + x] >> 8 if 0 <= x < width and 0 <= y < height else 0
+
+    opened = {}
+    for (x1, y1), (x2, y2) in door_ends(pixels, border):
+        length = math.dist((x1, y1), (x2, y2))
+        if not 1 <= length * pixels.resolution <= MAX_DOOR_MM:
+            continue
+        across = ((y1 - y2) / length, (x2 - x1) / length)
+        for step in range(math.ceil(length * 2) + 1):
+            at = min(1.0, step / (length * 2))
+            x, y = x1 + (x2 - x1) * at, y1 + (y2 - y1) * at
+            for side in (1, -1):
+                spots = [
+                    (round(x + across[0] * side * d / 2), round(y + across[1] * side * d / 2))
+                    for d in range(DOOR_REACH * 2 + 1)
+                ]
+                # What is of no room takes the one on its side of the door
+                near = next((number for spot in reversed(spots) if (number := room(*spot))), 0)
+                for column, row in spots:
+                    if 0 <= column < width and 0 <= row < height and (number := room(column, row) or near):
+                        opened[row * width + column] = number
+    return opened
 
 
 def build(pixels: NarwalPixels, previous: BuiltMap | None = None) -> BuiltMap | None:
@@ -116,8 +219,12 @@ def build(pixels: NarwalPixels, previous: BuiltMap | None = None) -> BuiltMap | 
 
     table = {value: label(value) for value in kinds}
     width = pixels.width
+    drawn = [table[value] for value in values]
+    if pixels.doors:
+        for index, number in open_doors(pixels, values).items():
+            drawn[index] = label_of[number]
     # Rows top-down; Narwal's y goes up
-    labels = [table[value] for row in range(count - width, -1, -width) for value in values[row : row + width]]
+    labels = [label for row in range(count - width, -1, -width) for label in drawn[row : row + width]]
     grid = pixel_grid(labels, width, pixels.height, pixels.resolution)
     return built_map(grid, previous, rooms, {number: name for number, name in pixels.names if name})
 
@@ -187,6 +294,10 @@ class NarwalReader:
     def source(self) -> NarwalPixels | None:
         return read_pixels(getattr(self._state, "map_data", None))
 
+    def raw_doors(self) -> Any:
+        raw = getattr(getattr(self._state, "map_data", None), "raw", None)
+        return raw.get("11") if isinstance(raw, dict) else None
+
     async def async_read(self, hass: HomeAssistant, store: MapStore) -> tuple[dict[str, Any], dict[str, Any]] | None:
         state = self._state
         map_data, display = getattr(state, "map_data", None), getattr(state, "map_display_data", None)
@@ -195,7 +306,7 @@ class NarwalReader:
         if (built := await store.async_get(hass, f"{NARWAL}:{self.entity_id}", source, build)) is None:
             return None
         grid, height = built.grid, map_data.height
-        origin = (_number(getattr(map_data, "origin_x", 0)) or 0.0, _number(getattr(map_data, "origin_y", 0)) or 0.0)
+        origin = source.origin
 
         def on_map(x: Any, y: Any) -> tuple[float, float] | None:
             """A position in pixels of the map, from its top left corner."""

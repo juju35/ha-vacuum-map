@@ -4,6 +4,7 @@ import { VM_BANNER_STYLE, fitScene, vmActivity, vmDevice, vmIsNight, vmPlace, vm
 import { vmInside, vmLoadThree } from "./three.js";
 import { VmScene } from "./scene.js";
 import { VM_FULL_STYLE, VM_STYLE } from "./styles.js";
+import { rcMorph, rcOn } from "./in-place-redraw.js";
 
 export class VacuumMapCard extends HTMLElement {
   // Integrations this card draws a map of: ha-vacuum-card shows it in place of their map picture only for these.
@@ -338,7 +339,8 @@ export class VacuumMapCard extends HTMLElement {
     const card = this.shadowRoot.querySelector('ha-card');
     card?.classList.toggle('ill', ill);
     card?.classList.toggle('night', night);
-    head.innerHTML = html;
+    // In place: a new room in the subtitle does not start the picture's animations over.
+    rcMorph(head, html);
     // A new width (or the web font loaded) fits the status pill again, in the next frame
     if (card && !this._pillResize && typeof ResizeObserver === 'function') {
       this._pillResize = new ResizeObserver(() => {
@@ -349,7 +351,18 @@ export class VacuumMapCard extends HTMLElement {
       document.fonts?.ready?.then(() => this._fitPill());
     }
     this._fitPill();
-    head.querySelector('[data-action="fullscreen"]')?.addEventListener('click', () => this.openFullscreen());
+    rcOn(head.querySelector('[data-action="fullscreen"]'), 'click', () => this.openFullscreen());
+  }
+
+  // A pill on a line of its own leaves it for a moment to be measured: the card keeps the height it had before the
+  // drawing meanwhile, or a page scrolled to its end would move up.
+  _fitPill() {
+    const { style } = this;
+    if (style) style.minHeight = `${this._fitHeight || 0}px`;
+    this._measurePill();
+    if (!style) return;
+    style.minHeight = '';
+    this._fitHeight = this.offsetHeight;
   }
 
   // The status pill goes right after the title only when the whole title and the pill's whole label fit on that row;
@@ -357,7 +370,7 @@ export class VacuumMapCard extends HTMLElement {
   // banner (where that line may run over the picture), when the titles still run below the top of the ground strip or
   // out of the banner, and in the classic header when the label does not fit even alone, the pill keeps its dot alone,
   // beside the title (.titles.dotonly). Measured in fractional pixels.
-  _fitPill(root = this.shadowRoot) {
+  _measurePill(root = this.shadowRoot) {
     for (const t of root?.querySelectorAll?.('.titles') || []) {
       const row = t.querySelector('.trow');
       const chips = row ? [...row.querySelectorAll(':scope > .chip')] : [];
@@ -453,8 +466,8 @@ export class VacuumMapCard extends HTMLElement {
     if (html === this._fullKey) return;
     this._fullKey = html;
     this._full.style.setProperty('--vm-tone', tone);
-    head.innerHTML = html;
-    this._fitPill(this._full.shadowRoot);
+    rcMorph(head, html);
+    this._measurePill(this._full.shadowRoot);
   }
 
   _subtitle() {

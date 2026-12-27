@@ -128,7 +128,7 @@ test('status pill: after the whole title, else under the subtitle, else its dot;
   assert.match(source, /\.titles\.below :is\(\.sub\) \{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; \}/);
   assert.match(source, /@container \(max-width: 200px\) \{ \.titles \.trow > \.chip \{ padding: 4px; \}/);
   assert.doesNotMatch(source, /max-width: 260px|data-wrap|min-width: 4ch/);
-  assert.match(source, /_fitPill\(root = this\.shadowRoot\)/);
+  assert.match(source, /_measurePill\(root = this\.shadowRoot\)/);
   assert.match(source, /class="chip" title="\$\{vmEscape\(status\)\}" aria-label="\$\{vmEscape\(status\)\}"/);
   // the classic header (and the full screen one) has the same pill on its title row
   assert.match(source, /<div class="trow"><div class="title">\$\{vmEscape\(title\)\}<\/div>\$\{\n {8}status \? `<span class="chip flat"/);

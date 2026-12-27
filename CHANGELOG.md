@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.14.2 - 2026-12-27
+
+### Fixes
+- With the classic header (`illustration: false`), a page scrolled to its end no longer moves up when the card places its status pill again.
+- The header is updated in place: when the vacuum enters another room, the picture's animations go on instead of starting over.
+
 ## 1.14.1 - 2026-12-24
 
 ### Fixes

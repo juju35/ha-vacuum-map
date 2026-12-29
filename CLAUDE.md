@@ -59,6 +59,8 @@ carries the new version, updated together in one commit:
 - Modules share one scope once assembled: keep top-level names unique across modules; a new module must be listed in `index.js`.
 - Translations: one file per language in `src/vacuum-map-card/i18n/<lang>.js`, rebuilt into a single table literal at build.
 - `frontend/vendor/three.min.js` is vendored (scripts/build-three.mjs): committed as is, never split.
+- The release adds a `.gz` next to each JavaScript file: Home Assistant serves it in the file's place. Replacing a file of an
+  installed release by hand means removing its `.gz` too.
 
 ## README layout
 - Header order: H1, then the badge row, then the repo's **own logo** centered under the badges —

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.14.3 - 2026-12-29
+
+### Performance
+- The card and its 3D view open faster the first time after an update, away from home above all: Home Assistant now sends the files of the integration compressed, 200 KB instead of 750 KB
+
 ## 1.14.2 - 2026-12-27
 
 ### Fixes

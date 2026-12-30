@@ -61,6 +61,7 @@ carries the new version, updated together in one commit:
 - `frontend/vendor/three.min.js` is vendored (scripts/build-three.mjs): committed as is, never split.
 - The release adds a `.gz` next to each JavaScript file: Home Assistant serves it in the file's place. Replacing a file of an
   installed release by hand means removing its `.gz` too.
+- The release minifies the frontend with `scripts/minify.mjs` (esbuild) before the zip; sources, tests and screenshots keep the readable files.
 
 ## README layout
 - Header order: H1, then the badge row, then the repo's **own logo** centered under the badges —

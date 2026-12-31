@@ -12,6 +12,9 @@
 
 <p align="center"><img src="https://raw.githubusercontent.com/juju35/ha-vacuum-map/main/custom_components/vacuum_map/brand/icon.png" alt="Vacuum Map" width="120"></p>
 
+<p align="center">💛 <b>Free and open source.</b> Support my work with a coffee or a <a href="https://github.com/juju35/ha-vacuum-map">star on GitHub ⭐</a><br>
+<a href="https://buymeacoffee.com/julienstep9"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="36"></a></p>
+
 <p align="center">
   <a href="https://www.roborock.com/"><img src="https://raw.githubusercontent.com/juju35/ha-vacuum-map/main/images/roborock.png" alt="Roborock" width="64"></a>&nbsp;&nbsp;
   <a href="https://www.irobot.com/"><img src="https://raw.githubusercontent.com/juju35/ha-vacuum-map/main/images/irobot.png" alt="iRobot" width="64"></a>&nbsp;&nbsp;

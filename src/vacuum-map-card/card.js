@@ -6,6 +6,23 @@ import { VmScene } from "./scene.js";
 import { VM_FULL_STYLE, VM_STYLE } from "./styles.js";
 import { rcMorph, rcOn } from "./in-place-redraw.js";
 
+// `animations: false` stops everything that moves in one card: what the system's reduced motion setting does, for that card
+// alone. Its style sheet stays on the card's shadow root whatever the card draws in it.
+const PL_STILL = `
+  :host, *, *::before, *::after { animation: none !important; transition: none !important; }
+`;
+let plStillSheet = null;
+const plStill = (card) => {
+  const root = card.shadowRoot;
+  if (!root?.adoptedStyleSheets || !!card._plStill === root.adoptedStyleSheets.includes(plStillSheet)) return;
+  if (!plStillSheet) {
+    plStillSheet = new CSSStyleSheet();
+    plStillSheet.replaceSync(PL_STILL);
+  }
+  const others = root.adoptedStyleSheets.filter((sheet) => sheet !== plStillSheet);
+  root.adoptedStyleSheets = card._plStill ? [...others, plStillSheet] : others;
+};
+
 export class VacuumMapCard extends HTMLElement {
   // Integrations this card draws a map of: ha-vacuum-card shows it in place of their map picture only for these.
   static get platforms() {
@@ -44,6 +61,8 @@ export class VacuumMapCard extends HTMLElement {
       this.shadowRoot.addEventListener('pointerdown', () => (this._pointer = true));
       this.shadowRoot.addEventListener('keydown', () => (this._pointer = false));
     }
+    this._plStill = config.animations === false;
+    plStill(this);
     if (this._embedded !== embedded || !this.shadowRoot.firstChild) {
       this._embedded = embedded;
       this._headKey = null;
@@ -310,11 +329,11 @@ export class VacuumMapCard extends HTMLElement {
     const model = String(this._config.model || '').toLowerCase();
     const known = model && model !== 'auto' && (Object.hasOwn(VM_MODEL_NAMES, model) || vmIrobotName(model) || ['eufy', 'narwal'].includes(vmBrandOf(model)));
     const dev = known ? vmModelDevice(model) : this._dev;
-    const key = `${JSON.stringify(dev)}|${vmActivity(state)}`;
+    const key = `${JSON.stringify(dev)}|${vmActivity(state)}|${!!this._plStill}`;
     if (key !== this._artKey) {
       this._artKey = key;
       const svg = vmAutoSvg(dev, vmActivity(state));
-      this._artHtml = svg ? `<div class="vm-dev" style="${vmPlace(svg)}"><img src="data:image/svg+xml,${encodeURIComponent(svg)}" alt=""></div>` : '';
+      this._artHtml = svg ? `<div class="vm-dev" style="${vmPlace(svg)}"><img src="data:image/svg+xml,${encodeURIComponent(this._plStill ? svg.replace(/<\/svg>\s*$/, '<style>* { animation: none !important; }</style></svg>') : svg)}" alt=""></div>` : '';
     }
     return this._artHtml;
   }
@@ -415,6 +434,7 @@ export class VacuumMapCard extends HTMLElement {
     const root = host.attachShadow({ mode: 'open' });
     const label = vmEscape(this._config.title || this._hass.states[this._config.entity]?.attributes?.friendly_name || vmT(this._hass, 'fullscreen'));
     root.innerHTML = `<style>${VM_STYLE}${VM_FULL_STYLE}</style><div class="sheet" role="dialog" aria-modal="true" aria-label="${label}"><div class="head"></div><div class="stage"></div></div>`;
+    plStill({ shadowRoot: root, _plStill: this._plStill });
     const map = document.createElement('vacuum-map-card');
     map.setConfig({ ...this._config, embedded: true, show_fullscreen: false, max_height: 'calc(100dvh - 96px)', view: this._is3d ? '3d' : '2d' });
     map.hass = this._hass;
@@ -810,7 +830,7 @@ export class VacuumMapCard extends HTMLElement {
         lengths: this._lengths(segment),
         startTime: performance.now(),
         // Until two updates have been seen, assume the live rate (1 s): a 30 s guess made the first move crawl
-      duration: moving ? Math.min((this._interval || 1000) * 0.95, 33000) : 0,
+      duration: moving && !this._plStill ? Math.min((this._interval || 1000) * 0.95, 33000) : 0,
         angle: robot?.a,
         flat,
         from,
@@ -891,7 +911,7 @@ export class VacuumMapCard extends HTMLElement {
         this._target = (Math.atan2(dy - py, dx - px) * 180) / Math.PI;
       } else if (this._target === undefined && anim.angle != null) this._target = -anim.angle;
       // The robot turns towards where it goes (about a quarter turn in 0.25 s) instead of snapping round
-      const dt = this._lastFrame ? Math.min((time - this._lastFrame) / 1000, 0.1) : 1;
+      const dt = this._lastFrame && !this._plStill ? Math.min((time - this._lastFrame) / 1000, 0.1) : 1;
       this._lastFrame = time;
       if (this._target !== undefined) {
         if (this._heading === undefined) this._heading = this._target;

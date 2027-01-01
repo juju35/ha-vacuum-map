@@ -24,6 +24,7 @@ export class VacuumMapCardEditor extends HTMLElement {
         this._config = { ...ev.detail.value };
         if (this._config.illustration_theme === 'auto') delete this._config.illustration_theme;
         if (this._config.model === 'auto') delete this._config.model;
+        if (this._config.animations === true) delete this._config.animations;
         this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: this._config }, bubbles: true, composed: true }));
       });
       this.appendChild(this._form);
@@ -49,6 +50,7 @@ export class VacuumMapCardEditor extends HTMLElement {
           { name: 'show_camera_buttons', selector: { boolean: {} } },
           { name: 'show_fullscreen', selector: { boolean: {} } },
           { name: 'illustration', selector: { boolean: {} } },
+          { name: 'animations', selector: { boolean: {} } },
         ],
       },
       {
@@ -69,6 +71,7 @@ export class VacuumMapCardEditor extends HTMLElement {
       show_camera_buttons: true,
       show_fullscreen: true,
       illustration: true,
+      animations: true,
       illustration_theme: 'auto',
       model: 'auto',
       view: '2d',
